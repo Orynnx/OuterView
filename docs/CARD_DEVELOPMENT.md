@@ -46,7 +46,7 @@ my-app.zip
 </Widget>
 ```
 
-Parser 要求根为 `Widget`，有 1 至 8 个 JsCanvas，并且每个都有非空内嵌 Script。示例采用 version=2；仅通过这一结构检查不能证明任意脚本语法或 API 在宿主中可用。
+解析器要求根为 `Widget`。可以只用 MAML，也可以嵌入 JsCanvas。安装页列出检测到的操作，由用户选择是否安装。脚本语法和 API 兼容性仍需在宿主验证。
 
 `JsCanvas` 是 MAML 元素，不能仅凭 `document`、`window` 或同包 HTML 就把它等同于 WebView。桌面浏览器可预览 Canvas 逻辑，但运行引擎、API 兼容层及权限需按实际宿主验证。
 

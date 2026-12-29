@@ -10,7 +10,7 @@
 ## 提交前验证
 
 以下命令从仓库根目录运行，要求 JDK 17、Android SDK 37（SDK 包名
-`platforms;android-37.0`）、Python 3 和 Node.js，与当前 3.0 开发入口一致：
+`platforms;android-37.0`）、Python 3 和 Node.js，与当前 4.0 开发入口一致：
 
 ```bash
 ./gradlew :core:testDebugUnitTest :app:testDebugUnitTest
@@ -61,7 +61,7 @@ adb logcat -s OuterView-AiApp ThemeFileUtils SubScreenCenter_Service
 
 `demo/hello-card/build_card.py --check` 仍存在，可用于检查保留的旧示例，
 但不是 3.0 JsCanvas 智能应用的验证入口。Assistant/Wallpaper Host API、
-`notification_widget.json` 和旧 registry 的说明属于 2.x 研究与历史约束，
+`notification_widget.json` 和旧 registry 的说明仅适用于助手和壁纸，
 不能作为当前导入、恢复或移除流程的验收依据；旧资源不自动迁移或删除。
 
 贡献代码默认按 GNU GPL-3.0 授权。当前实现与边界见

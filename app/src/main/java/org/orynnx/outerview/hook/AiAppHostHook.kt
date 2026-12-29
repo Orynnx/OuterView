@@ -25,8 +25,11 @@ class AiAppHostHook : YukiBaseHooker() {
 
     @Volatile private var context: Context? = null
     @Volatile private var bridge: ThemeAiBridge? = null
-    private val busy = AtomicBoolean(false)
-    private val worker = Executors.newSingleThreadExecutor { task -> Thread(task, "OuterView-AiApp") }
+    private val writeBusy = AtomicBoolean(false)
+    private val writeStuck = AtomicBoolean(false)
+    @Volatile private var writeStartedAtMs = 0L
+    private val writeWorker = Executors.newSingleThreadExecutor { task -> Thread(task, "OuterView-AiApp-Write") }
+    private val readWorker = Executors.newSingleThreadExecutor { task -> Thread(task, "OuterView-AiApp-Read") }
     private var registered = false
 
     override fun onHook() {
@@ -42,7 +45,7 @@ class AiAppHostHook : YukiBaseHooker() {
                         java.lang.reflect.Modifier.isPublic(it.modifiers)
                 }
                 base.resolve().firstMethod { name = titleGetter.name; parameterCount = 0 }.hook().after {
-                    if (RearScreenManagerEntry.isEntry(instance)) result = "OuterView 智能应用"
+                    if (RearScreenManagerEntry.isEntry(instance)) result = "OuterView"
                 }
                 val keyGetter = unique(store) { it.parameterCount == 0 && it.returnType == String::class.java }
                 store.resolve().firstMethod { name = keyGetter.name; parameterCount = 0 }.hook().after {
@@ -107,10 +110,13 @@ class AiAppHostHook : YukiBaseHooker() {
     private val service = object : IAiAppHostService.Stub() {
         override fun getCapabilities(): Bundle {
             enforceCaller()
-            return execute {
+            return executeRead {
                 hostBridge().checkCompatibility()
-                response(true, "主题智能应用接口就绪").apply {
+                val stuck = writeStuck.get()
+                response(true, if (stuck) "接口就绪，但上一次写入仍在挂起（建议重启主题壁纸）" else "主题智能应用接口就绪").apply {
                     putBoolean("ready", true)
+                    putBoolean("writePending", writeBusy.get())
+                    putBoolean("writeStuck", stuck)
                     putInt("apiVersion", AiAppHostContract.API_VERSION)
                     putString("providerPackage", AiAppHostContract.PROVIDER_PACKAGE)
                 }
@@ -122,7 +128,7 @@ class AiAppHostHook : YukiBaseHooker() {
 
         override fun listCards(): Bundle {
             enforceCaller()
-            return execute { hostBridge().listCards() }
+            return executeRead { hostBridge().listCards() }
         }
 
         override fun importCard(packageFd: ParcelFileDescriptor?, displayName: String?): Bundle {
@@ -132,25 +138,25 @@ class AiAppHostHook : YukiBaseHooker() {
             val owned = try { ParcelFileDescriptor.dup(original.fileDescriptor) }
             catch (failure: Throwable) { return response(false, failure.message ?: "读取应用包失败") }
             finally { runCatching { original.close() } }
-            return execute(onRejected = { owned.close() }) {
+            return executeWrite(onRejected = { owned.close() }) {
                 owned.use { hostBridge().importCard(it, displayName) }
             }
         }
 
         override fun removeCard(id: String?): Bundle {
             enforceCaller()
-            return execute { hostBridge().removeCard(id.orEmpty()) }
+            return executeWrite { hostBridge().removeCard(id.orEmpty()) }
         }
 
         override fun restoreCard(id: String?): Bundle {
             enforceCaller()
-            return execute { hostBridge().restoreCard(id.orEmpty()) }
+            return executeWrite { hostBridge().restoreCard(id.orEmpty()) }
         }
 
         override fun openSystemManager(): Bundle {
             enforceCaller()
             val host = context ?: return response(false, "主题宿主尚未就绪")
-            return execute {
+            return executeRead {
                 // Starting as the theme UID satisfies its internal activity permission.
                 val intent = Intent().setClassName(
                     AiAppHostContract.HOST_PACKAGE,
@@ -171,30 +177,66 @@ class AiAppHostHook : YukiBaseHooker() {
         if (AiAppHostContract.PROVIDER_PACKAGE !in callerPackages) throw SecurityException("unauthorized caller")
     }
 
-    private fun execute(onRejected: () -> Unit = {}, action: () -> Bundle): Bundle {
-        if (!busy.compareAndSet(false, true)) {
+    private fun executeRead(action: () -> Bundle): Bundle {
+        val identity = Binder.clearCallingIdentity()
+        return try {
+            val job = readWorker.submit<Bundle> {
+                try { action() }
+                catch (failure: Throwable) {
+                    YLog.error("[$TAG] host query failed", failure)
+                    response(false, failure.message ?: "主题智能应用查询失败")
+                }
+            }
+            try { job.get(20, TimeUnit.SECONDS) }
+            catch (_: TimeoutException) {
+                job.cancel(true)
+                response(false, "主题查询超时，请稍后重试")
+            }
+        } catch (failure: Throwable) {
+            YLog.error("[$TAG] query dispatch failed", failure)
+            response(false, failure.message ?: "主题服务调用失败")
+        } finally { Binder.restoreCallingIdentity(identity) }
+    }
+
+    private fun executeWrite(onRejected: () -> Unit = {}, action: () -> Bundle): Bundle {
+        if (!writeBusy.compareAndSet(false, true)) {
             runCatching(onRejected)
-            return response(false, "上一次操作仍在主题中执行，请稍后刷新")
+            val elapsedSec = ((System.currentTimeMillis() - writeStartedAtMs) / 1000L).coerceAtLeast(0L)
+            val message = if (writeStuck.get()) {
+                "上一次写入操作已超时挂起（${elapsedSec}s），请等待完成或重启主题壁纸"
+            } else {
+                "上一次操作仍在主题中执行（${elapsedSec}s），请稍后刷新"
+            }
+            return response(false, message).apply { putBoolean("pending", true) }
         }
+        writeStuck.set(false)
+        writeStartedAtMs = System.currentTimeMillis()
         val identity = Binder.clearCallingIdentity()
         try {
             val job = try {
-                worker.submit<Bundle> {
+                writeWorker.submit<Bundle> {
                     try { action() }
                     catch (failure: Throwable) {
                         YLog.error("[$TAG] host operation failed", failure)
                         response(false, failure.message ?: "主题智能应用操作失败")
-                    } finally { busy.set(false) }
+                    } finally {
+                        writeStuck.set(false)
+                        writeBusy.set(false)
+                    }
                 }
             } catch (failure: Throwable) {
-                busy.set(false)
+                writeStuck.set(false)
+                writeBusy.set(false)
                 runCatching(onRejected)
                 throw failure
             }
             return try { job.get(45, TimeUnit.SECONDS) }
             catch (_: TimeoutException) {
                 // Do not cancel: cancellation while Room/native files are changing would split state.
-                response(false, "操作仍在主题中执行，请稍后刷新；请勿重复导入").apply { putBoolean("pending", true) }
+                writeStuck.set(true)
+                response(false, "操作已在主题中执行超过 45 秒，请稍后刷新；若持续挂起请重启主题壁纸").apply {
+                    putBoolean("pending", true)
+                }
             }
         } catch (failure: Throwable) {
             YLog.error("[$TAG] dispatch failed", failure)

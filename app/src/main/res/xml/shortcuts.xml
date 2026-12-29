@@ -1,0 +1,17 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:icon="@mipmap/ic_launcher" android:shortcutId="apps" android:shortcutShortLabel="@string/shortcut_apps">
+        <intent android:action="org.orynnx.outerview.APPS"
+            android:targetPackage="org.orynnx.outerview"
+            android:targetClass="org.orynnx.outerview.MainActivity" />
+    </shortcut>
+    <shortcut android:icon="@mipmap/ic_launcher" android:shortcutId="cards" android:shortcutShortLabel="@string/shortcut_cards">
+        <intent android:action="org.orynnx.outerview.CARDS"
+            android:targetPackage="org.orynnx.outerview"
+            android:targetClass="org.orynnx.outerview.MainActivity" />
+    </shortcut>
+    <shortcut android:icon="@mipmap/ic_launcher" android:shortcutId="wallpapers" android:shortcutShortLabel="@string/shortcut_wallpapers">
+        <intent android:action="org.orynnx.outerview.WALLPAPERS"
+            android:targetPackage="org.orynnx.outerview"
+            android:targetClass="org.orynnx.outerview.MainActivity" />
+    </shortcut>
+</shortcuts>

@@ -16,7 +16,7 @@ internal object RearScreenManagerEntry {
     fun isEntry(value: Any?) = value != null && entries.containsKey(value)
 
     fun intent(): Intent = Intent().setClassName(
-        AiAppHostContract.PROVIDER_PACKAGE, "org.orynnx.outerview.AiAppManagerActivity",
+        AiAppHostContract.PROVIDER_PACKAGE, "org.orynnx.outerview.MainActivity",
     )
 
     fun open(activity: Activity) {

@@ -1,11 +1,15 @@
 package org.orynnx.outerview.core.ai
 
+import org.orynnx.outerview.core.TemplateCommandFinding
+import org.orynnx.outerview.core.internal.MamlXmlSecurityScanner
 import org.orynnx.outerview.core.internal.SecureManifestXml
 import org.orynnx.outerview.core.internal.SecureZipValidation
-import org.w3c.dom.Element
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileOutputStream
 import java.util.Locale
 import java.util.zip.CRC32
+import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 
 /** Shared by the picker and privileged host. This validates data; it never executes a script. */
@@ -16,65 +20,103 @@ object AiPackageParser {
     const val MAX_XML_BYTES = 2 * 1024 * 1024
     const val MAX_IMAGE_BYTES = 8 * 1024 * 1024
     private const val MAX_RATIO = 200L
+    private const val STREAM_BUFFER_BYTES = 16 * 1024
     private val payloadNames = setOf("rearscreen", "rearScreen.mrc")
+    private val previewComparator = compareBy<String> { it.contains("dark", ignoreCase = true) }
+        .thenBy { it != "preview/preview.png" }
+        .thenBy { it }
     private const val SCRIPT_WARNING = "此应用包含可执行 JavaScript，将由系统背屏宿主运行；请只导入可信来源。"
 
-    /** Supports a raw JsCanvas ZIP or one outer theme ZIP containing rearscreen/rearScreen.mrc. */
+    /** Supports a raw MAML ZIP or one outer theme ZIP containing rearscreen/rearScreen.mrc. */
     @JvmStatic
     fun parse(file: File): AiParsedPackage {
         require(file.isFile && file.length() in 1..MAX_PACKAGE_BYTES) { "应用包必须是 1 字节至 16 MB 的 ZIP/MRC 文件" }
+        var innerTemp: File? = null
         try {
             val budget = Budget()
-            val outer = readArchive(file, budget)
-            val warnings = mutableListOf(SCRIPT_WARNING)
-            val hasManifest = "manifest.xml" in outer
-            val payloads = payloadNames.filter { it in outer }
-            require(!(hasManifest && payloads.isNotEmpty())) { "应用包同时包含 manifest.xml 和内层资源，无法确定入口" }
-            if (hasManifest) {
-                rejectNestedArchives(outer)
-                validateManifest(outer.getValue("manifest.xml"))
-                warnings += "未提供外层名称、图标或预览时，将使用默认信息。"
-                return AiParsedPackage("智能应用", file.readBytes(), null, null, warnings)
-            }
-            require(payloads.size == 1) { "需要根目录 manifest.xml，或唯一的 rearscreen/rearScreen.mrc 资源" }
-            val payloadName = payloads.single()
-            rejectNestedArchives(outer.filterKeys { it != payloadName })
-            val innerBytes = outer.getValue(payloadName)
-            require(innerBytes.size.toLong() in 1..MAX_PACKAGE_BYTES && isZip(innerBytes)) { "内层背屏资源不是有效 ZIP" }
             // Never use an archive entry as a path. The temporary filename is generated locally.
-            val innerFile = File.createTempFile("ai-validate-", ".zip", file.absoluteFile.parentFile)
-            val inner = try {
-                innerFile.writeBytes(innerBytes)
-                readArchive(innerFile, budget)
-            } finally {
-                innerFile.delete()
+            val candidateTemp = File.createTempFile("ai-validate-", ".zip", file.absoluteFile.parentFile)
+            innerTemp = candidateTemp
+            val outer = scanArchive(file, budget, capturePayloadTo = candidateTemp, allowPayload = true)
+            val hasManifest = outer.manifestBytes != null
+            val hasPayload = outer.payloadNames.isNotEmpty()
+            require(!(hasManifest && hasPayload)) { "应用包同时包含 manifest.xml 和内层资源，无法确定入口" }
+            if (hasManifest) {
+                validateManifest(outer.manifestBytes)
+                return packageWithArtwork(budget, file.readBytes(), outer)
             }
-            rejectNestedArchives(inner)
-            require(payloadNames.none { it in inner }) { "嵌套层数超限：只支持一层主题外包" }
-            validateManifest(inner["manifest.xml"] ?: throw IllegalArgumentException("内层资源缺少 manifest.xml"))
-            val name = outer["description.xml"]?.let(::readName) ?: "智能应用"
-            val icon = outer["app/app_icon.png"]?.also { validateImage(it, "图标") }
-            val previews = outer.keys.filter { it.startsWith("preview/") && it.substringAfterLast('.').lowercase(Locale.ROOT) in setOf("png", "jpg", "jpeg", "webp") }
-            val preview = previews.sortedWith(compareBy<String> { it.contains("dark", ignoreCase = true) }.thenBy { it })
-                .firstOrNull()?.let(outer::get)?.also { validateImage(it, "预览图") }
-            if (icon == null) warnings += "应用包没有图标，将使用默认图标。"
-            if (preview == null) warnings += "应用包没有预览图，将使用默认预览。"
-            return AiParsedPackage(name, innerBytes, icon, preview, warnings)
+            require(outer.payloadNames.size == 1) { "需要根目录 manifest.xml，或唯一的 rearscreen/rearScreen.mrc 资源" }
+            require(candidateTemp.length() in 1..MAX_PACKAGE_BYTES && isZipFile(candidateTemp)) { "内层背屏资源不是有效 ZIP" }
+            val inner = scanArchive(candidateTemp, budget, capturePayloadTo = null, allowPayload = false)
+            validateManifest(inner.manifestBytes ?: throw IllegalArgumentException("内层资源缺少 manifest.xml"))
+            return packageWithArtwork(budget, candidateTemp.readBytes(), outer, inner)
         } catch (error: IllegalArgumentException) {
             throw error
         } catch (error: Exception) {
             throw IllegalArgumentException("无法读取应用 ZIP：${error.message}", error)
+        } finally {
+            innerTemp?.delete()
         }
     }
 
-    private class Budget(var expanded: Long = 0, var entries: Int = 0)
+    // 主题宿主只复制 preview/ 的第一个文件。先确定一张图，避免依赖 ZIP 目录顺序。
+    private fun packageWithArtwork(
+        budget: Budget,
+        payload: ByteArray,
+        outer: ArchiveScan,
+        inner: ArchiveScan? = null,
+    ): AiParsedPackage {
+        val name = (outer.descriptionBytes ?: inner?.descriptionBytes)?.let(::readName) ?: "智能应用"
+        val icon = (outer.iconBytes ?: inner?.iconBytes)?.also { validateImage(it, "图标") }
+        val preview = (outer.previewBytes ?: inner?.previewBytes)?.also { validateImage(it, "预览图") }
+        val warnings = buildList {
+            if (budget.findings.any { it.type == "JavaScript" }) add(SCRIPT_WARNING)
+            if (icon == null) add("应用包没有图标，将使用默认图标。")
+            if (preview == null) add("未提供预览图，将使用名称占位图。")
+        }
+        return AiParsedPackage(name, payload, icon, preview, warnings, budget.findings.toList())
+    }
 
-    private fun readArchive(file: File, budget: Budget): Map<String, ByteArray> {
-        val result = linkedMapOf<String, ByteArray>()
+    private fun isPreviewPath(path: String): Boolean {
+        val file = path.lowercase(Locale.ROOT)
+        return (file.startsWith("preview/") || file.substringBeforeLast('.') in setOf("preview", "preview_light", "preview_dark")) &&
+            file.substringAfterLast('.') in setOf("png", "jpg", "jpeg", "webp")
+    }
+
+    private fun isIconPath(path: String): Boolean = path == "app/app_icon.png" || path == "app_icon.png"
+
+    private class Budget(var expanded: Long = 0, var entries: Int = 0) {
+        val findings = linkedSetOf<TemplateCommandFinding>()
+    }
+
+    private class ArchiveScan(
+        val manifestBytes: ByteArray?,
+        val descriptionBytes: ByteArray?,
+        val iconBytes: ByteArray?,
+        val previewBytes: ByteArray?,
+        val payloadNames: List<String>,
+    )
+
+    private fun scanArchive(
+        file: File,
+        budget: Budget,
+        capturePayloadTo: File?,
+        allowPayload: Boolean,
+    ): ArchiveScan {
         val seen = mutableSetOf<String>()
         val files = mutableSetOf<String>()
+        var hasEntry = false
+        var manifestBytes: ByteArray? = null
+        var descriptionBytes: ByteArray? = null
+        var iconPath: String? = null
+        var iconBytes: ByteArray? = null
+        var previewPath: String? = null
+        var previewBytes: ByteArray? = null
+        val foundPayloads = mutableListOf<String>()
+
         ZipFile(file).use { zip ->
             val entries = zip.entries()
+            val buffer = ByteArray(STREAM_BUFFER_BYTES)
             while (entries.hasMoreElements()) {
                 require(++budget.entries <= MAX_ENTRIES) { "ZIP 文件项数量超过 $MAX_ENTRIES" }
                 val entry = entries.nextElement()
@@ -86,59 +128,125 @@ object AiPackageParser {
                     require(entry.size <= 0) { "目录项不能携带文件内容" }
                     continue
                 }
+                hasEntry = true
                 files += key
-                require(entry.size in 0..MAX_PACKAGE_BYTES && entry.compressedSize >= 0) { "ZIP 文件项大小无效或超过 16 MB" }
-                if (entry.size > 1024 * 1024) {
-                    require(entry.size <= maxOf(1, entry.compressedSize) * MAX_RATIO) { "ZIP 压缩比异常" }
+                require(entry.size in -1L..MAX_PACKAGE_BYTES && entry.compressedSize >= -1L) {
+                    "ZIP 文件项大小无效或超过 16 MB"
                 }
+
+                val isPayload = path in payloadNames
+                if (isPayload) {
+                    require(allowPayload) { "嵌套层数超限：只支持一层主题外包" }
+                    foundPayloads += path
+                    require(foundPayloads.size == 1) { "需要根目录 manifest.xml，或唯一的 rearscreen/rearScreen.mrc 资源" }
+                } else {
+                    require(!path.endsWith(".zip", true) && !path.endsWith(".mrc", true)) {
+                        "嵌套层数超限或包含额外 ZIP/MRC：只支持一层主题外包"
+                    }
+                }
+
                 val isXml = path.endsWith(".xml", ignoreCase = true)
-                val read = SecureZipValidation.readEntry(
-                    zip, entry, budget.expanded, MAX_EXPANDED_BYTES,
-                    "ZIP 解压总量超过 32 MB", if (isXml) MAX_XML_BYTES else MAX_PACKAGE_BYTES.toInt(),
-                    "ZIP 文件项超过允许大小",
-                )
-                budget.expanded = read.expandedBytes
-                val bytes = requireNotNull(read.capturedBytes)
-                require(bytes.size.toLong() == entry.size) { "ZIP 文件项大小不一致" }
-                val crc = CRC32().apply { update(bytes) }.value
-                require(entry.crc == crc) { "ZIP 文件项 CRC 校验失败" }
-                if (isXml) {
-                    // Validate XML syntax/entities, not a blacklist of native MAML features.
-                    // ContentProviderBinder and commands are part of the host's application API.
-                    SecureManifestXml.parse(bytes)
+                val isIcon = isIconPath(path) && (iconPath == null || path == "app/app_icon.png")
+                val isPreview = isPreviewPath(path) &&
+                    (previewPath == null || previewComparator.compare(path, previewPath) < 0)
+                val captureLimit = when {
+                    isXml -> MAX_XML_BYTES
+                    isIcon || isPreview -> MAX_IMAGE_BYTES
+                    else -> null
                 }
-                result[path] = bytes
+                val captureBuffer = captureLimit?.let { ByteArrayOutputStream(minOf(it, STREAM_BUFFER_BYTES)) }
+                val payloadOut = if (isPayload && capturePayloadTo != null) FileOutputStream(capturePayloadTo) else null
+
+                val crc = CRC32()
+                val header = ByteArray(4)
+                var headerLen = 0
+                var entryBytes = 0L
+                try {
+                    zip.getInputStream(entry).use { input ->
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            if (read == 0) continue
+                            require(entryBytes <= MAX_PACKAGE_BYTES - read) { "ZIP 文件项大小无效或超过 16 MB" }
+                            require(budget.expanded <= MAX_EXPANDED_BYTES - read) { "ZIP 解压总量超过 32 MB" }
+                            entryBytes += read
+                            budget.expanded += read
+                            crc.update(buffer, 0, read)
+                            if (headerLen < 4) {
+                                val copy = minOf(4 - headerLen, read)
+                                System.arraycopy(buffer, 0, header, headerLen, copy)
+                                headerLen += copy
+                            }
+                            if (captureBuffer != null) {
+                                require(captureBuffer.size() <= captureLimit - read) { "ZIP 文件项超过允许大小" }
+                                captureBuffer.write(buffer, 0, read)
+                            }
+                            payloadOut?.write(buffer, 0, read)
+                        }
+                    }
+                } finally {
+                    payloadOut?.close()
+                }
+
+                if (entry.size >= 0L) {
+                    require(entryBytes == entry.size) { "ZIP 文件项大小不一致" }
+                }
+                if (entry.crc >= 0L) {
+                    require(entry.crc == crc.value) { "ZIP 文件项 CRC 校验失败" }
+                }
+                if (entryBytes > 1024 * 1024 && entry.compressedSize >= 0L) {
+                    require(entryBytes <= maxOf(1L, entry.compressedSize) * MAX_RATIO) { "ZIP 压缩比异常" }
+                }
+                if (!isPayload && headerLen == 4 && isZipMagic(header)) {
+                    throw IllegalArgumentException("嵌套层数超限或包含额外 ZIP/MRC：只支持一层主题外包")
+                }
+
+                if (captureBuffer != null) {
+                    val bytes = captureBuffer.toByteArray()
+                    if (isXml) {
+                        // Validate XML syntax/entities, not a blacklist of native MAML features.
+                        // ContentProviderBinder and commands are part of the host's application API.
+                        MamlXmlSecurityScanner.inspect(bytes, path).securityFindings.mapTo(budget.findings) {
+                            TemplateCommandFinding(it.type, it.detail)
+                        }
+                        if (path == "manifest.xml") manifestBytes = bytes
+                        if (path == "description.xml") descriptionBytes = bytes
+                    } else if (isIcon) {
+                        iconPath = path
+                        iconBytes = bytes
+                    } else if (isPreview) {
+                        previewPath = path
+                        previewBytes = bytes
+                    }
+                }
             }
         }
-        require(result.isNotEmpty()) { "ZIP 为空" }
+        require(hasEntry) { "ZIP 为空" }
         for (path in seen) {
             val parts = path.split('/')
             for (count in 1 until parts.size) {
                 require(parts.take(count).joinToString("/") !in files) { "ZIP 文件和目录路径冲突" }
             }
         }
-        return result
+        return ArchiveScan(manifestBytes, descriptionBytes, iconBytes, previewBytes, foundPayloads)
     }
 
-    private fun rejectNestedArchives(entries: Map<String, ByteArray>) {
-        require(entries.none { (name, bytes) ->
-            isZip(bytes) || name.endsWith(".zip", true) || name.endsWith(".mrc", true) || name in payloadNames
-        }) { "嵌套层数超限或包含额外 ZIP/MRC：只支持一层主题外包" }
+    private fun isZipFile(file: File): Boolean {
+        if (file.length() < 4) return false
+        val header = ByteArray(4)
+        file.inputStream().use { input ->
+            if (input.read(header) != 4) return false
+        }
+        return isZipMagic(header)
     }
 
-    private fun isZip(bytes: ByteArray): Boolean = bytes.size >= 4 && bytes[0] == 0x50.toByte() &&
+    private fun isZipMagic(bytes: ByteArray): Boolean = bytes.size >= 4 && bytes[0] == 0x50.toByte() &&
         bytes[1] == 0x4b.toByte() && ((bytes[2] == 3.toByte() && bytes[3] == 4.toByte()) ||
         (bytes[2] == 5.toByte() && bytes[3] == 6.toByte()) || (bytes[2] == 7.toByte() && bytes[3] == 8.toByte()))
 
     private fun validateManifest(bytes: ByteArray) {
         val document = SecureManifestXml.parse(bytes)
         require(document.documentElement.tagName == "Widget") { "manifest.xml 根节点必须是 Widget" }
-        val canvases = document.getElementsByTagName("JsCanvas")
-        require(canvases.length in 1..8) { "应用必须包含 1 至 8 个 JsCanvas" }
-        for (index in 0 until canvases.length) {
-            val scripts = (canvases.item(index) as Element).getElementsByTagName("Script")
-            require((0 until scripts.length).any { scripts.item(it).textContent.isNotBlank() }) { "JsCanvas 缺少内嵌 Script" }
-        }
     }
 
     private fun readName(bytes: ByteArray): String {

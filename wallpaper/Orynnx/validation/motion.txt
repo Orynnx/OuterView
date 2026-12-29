@@ -1,0 +1,21 @@
+Android API 36 emulator, Xiaomi subscreencenter MAML engine, package Orynnx-StarNap.mrc
+Real TYPE_GRAVITY SensorBinder events; emulator acceleration command drives the virtual sensor.
+Units: m/s2 for gx gy gz; degrees for angle; px for offsets; control intensity for tilt/light.
+Timestamped live placement: backDX/backDY move the backdrop and glass together; faceDX/faceDY move the foreground portrait.
+gravity upright  raw=(0.000,9.773,0.812) gravX=0.000 gravY=0.083 tilt=0.000 light=0.000 backDX=-0.000 backDY=-0.248 faceDX=0.000 faceDY=0.331
+gravity posx     raw=(6.955,6.857,0.816) gravX=0.709 gravY=0.083 tilt=0.510 light=1.531 backDX=-3.545 backDY=-0.249 faceDX=4.254 faceDY=0.333
+gravity negx     raw=(-6.942,6.870,0.806) gravX=-0.708 gravY=0.082 tilt=-0.510 light=-1.529 backDX=3.538 backDY=-0.247 faceDX=-4.246 faceDY=0.329
+gravity posz     raw=(-0.031,6.923,6.940) gravX=-0.003 gravY=0.707 tilt=-0.002 light=-0.007 backDX=0.016 backDY=-2.122 faceDX=-0.019 faceDY=2.830
+gravity negz     raw=(-0.011,6.950,-6.910) gravX=-0.001 gravY=-0.704 tilt=-0.001 light=-0.003 backDX=0.006 backDY=2.113 faceDX=-0.007 faceDY=-2.817
+
+Live touch layer: MAML expressions evaluate on the native render loop; no recorded animation clip is played.
+tap     pet      t=0.021 wave=0.950 pose=2 angle=-0.196deg scaleX=1.01140 scaleY=0.98480 liveDX=-0.000px
+tap     earRight t=0.107 wave=0.624 pose=12 angle=0.558deg scaleX=1.00749 scaleY=0.99002
+drag    left max t=1.000 wave=0.000 pose=21 grip=5.000 angle=-1.200deg scaleX=1.03000 scaleY=0.98000 liveDX=-2.500px
+settled after release: wave=0.000 grip=0.000 angle=-0.000 scaleX=1.00000 scaleY=1.00000 liveDX=-0.000
+
+AOD sensor gating: a real +X reading is followed by a requested -X reading while asleep.
+awake    raw=(6.956,6.877,0.824) tilt=0.5105 light=1.5316
+enterAod aod=1 progress=1.000 backDX=-0.000 faceDX=0.000 tilt=0.0000 light=0.0000 clock=(452,286)
+sleeping raw=(6.976,6.837,0.824) same-as-awake=True tilt=0.0000 light=0.0000 backDX=-0.000 faceDX=0.000
+wake     raw=(-6.985,6.837,0.804) tilt=-0.5127 light=-1.5380 backDX=3.560 faceDX=-4.272 aod=0

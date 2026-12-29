@@ -83,13 +83,16 @@ def main():
     (ROOT / 'manifest.xml').write_text(manifest, encoding='utf-8', newline='\n')
     (ROOT / 'description.xml').write_text(description, encoding='utf-8', newline='\n')
     (ROOT / 'app_icon.png').write_bytes(icon_buffer.getvalue())
-    inner = archive({'manifest.xml': manifest.encode('utf-8')})
+    inner_files = {'manifest.xml': manifest.encode('utf-8')}
+    inner = archive(inner_files)
     files = {'description.xml': description.encode('utf-8'), 'rearscreen': inner,
              'app/app_icon.png': icon_buffer.getvalue()}
     preview = ROOT / 'preview.png'
-    if preview.is_file(): files['preview/preview.png'] = preview.read_bytes()
+    if preview.is_file():
+        files['preview/preview.png'] = preview.read_bytes()
+        inner_files['preview/preview.png'] = files['preview/preview.png']
     deliver = archive(files)
-    (ROOT / 'credex-account-rearscreen.mrc').write_bytes(inner)
+    (ROOT / 'credex-account-rearscreen.mrc').write_bytes(archive(inner_files))
     (ROOT / 'credex-account-rearapp-1.1.0.zip').write_bytes(deliver)
     report = {'version': '1.1.0', 'uri': 'content://com.nickwoluff.credex/quota/assistant',
               'fields': FIELDS, 'outer_entries': list(files), 'inner_entries': ['manifest.xml'],

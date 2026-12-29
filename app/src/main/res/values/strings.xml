@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">OuterView</string>
-    <string name="xposed_desc">小米背屏智能应用管理器，通过主题壁纸原生流程导入、恢复和移除本地应用包</string>
+    <string name="xposed_desc">管理小米背屏智能应用、助手卡片与壁纸</string>
+    <string name="shortcut_apps">智能应用</string>
+    <string name="shortcut_cards">助手卡片</string>
+    <string name="shortcut_wallpapers">背屏壁纸</string>
 </resources>

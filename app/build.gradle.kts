@@ -9,14 +9,16 @@ plugins {
 
 android {
     namespace = "org.orynnx.outerview"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "org.orynnx.outerview"
         minSdk = 36
         targetSdk = 36
-        versionCode = 13
-        versionName = "3.0.0"
+        versionCode = 14
+        versionName = "4.0.0-dev"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -51,14 +53,14 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
     }
 }
 
 tasks.withType<KotlinJvmCompile>().configureEach {
     compilerOptions {
-        jvmTarget = JvmTarget.JVM_17
+        jvmTarget = JvmTarget.JVM_21
     }
 }
 
@@ -67,6 +69,7 @@ dependencies {
     compileOnly(libs.rovo89.xposed.api)
     ksp(libs.yukihookapi.ksp.xposed)
     implementation(libs.yukihookapi)
+    implementation(libs.smali.dexlib2)
     implementation(libs.kavaref.core)
     implementation(libs.kavaref.extension)
 
@@ -79,6 +82,10 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.miuix.ui)
     implementation(libs.miuix.icons)
+    implementation(libs.miuix.glass)
+    implementation(libs.miuix.nav)
+    implementation(libs.miuix.blur)
+    implementation(libs.androidx.compose.icons)
     implementation(libs.miuix.preference.android)
     implementation(libs.gson)
 

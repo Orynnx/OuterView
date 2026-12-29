@@ -11,7 +11,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -23,22 +22,21 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.orynnx.outerview.core.ai.*
 import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Add
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Delete
-import top.yukonga.miuix.kmp.icon.extended.Info
-import top.yukonga.miuix.kmp.icon.extended.Refresh
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-internal fun AiAppManagerApp(resumeTick: Int, onAbout: () -> Unit, onBack: () -> Unit) {
+internal fun AiAppManagerApp(resumeTick: Int, onBack: () -> Unit) {
     val context = LocalContext.current
     val manager = remember(context.applicationContext) { AiAppManager.create(context.applicationContext) }
     val scope = rememberCoroutineScope()
     val serial = remember { Mutex() }
-    val scrollBehavior = MiuixScrollBehavior()
     val snackbar = remember { SnackbarHostState() }
     var snapshot by remember { mutableStateOf<AiAppSnapshot?>(null) }
     var refreshing by remember { mutableStateOf(true) }
@@ -130,20 +128,22 @@ internal fun AiAppManagerApp(resumeTick: Int, onAbout: () -> Unit, onBack: () ->
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            SmallTopAppBar(
+                navigationIconPadding = 8.dp,
+                actionIconPadding = 8.dp,
                 title = "智能应用",
-                scrollBehavior = scrollBehavior,
                 navigationIcon = {
-                    IconButton(onClick = onBack, enabled = busy == null) {
-                        Icon(MiuixIcons.Back, contentDescription = "返回系统背屏设置")
+                    IconButton(onClick = onBack, enabled = busy == null, modifier = Modifier.size(48.dp)) {
+                        Icon(MiuixIcons.Symbol.Back.toImageVector(), contentDescription = "返回")
                     }
                 },
                 actions = {
-                    IconButton(onClick = { scope.launch { refresh(true) } }, enabled = busy == null && !refreshing) {
-                        Icon(MiuixIcons.Refresh, contentDescription = "刷新应用列表")
-                    }
-                    IconButton(onClick = onAbout, enabled = busy == null) {
-                        Icon(MiuixIcons.Info, contentDescription = "关于 OuterView")
+                    IconButton(
+                        onClick = { scope.launch { refresh(true) } },
+                        enabled = busy == null && !refreshing,
+                        modifier = Modifier.size(48.dp),
+                    ) {
+                        RefreshSymbol(refreshing, "刷新应用列表")
                     }
                 },
             )
@@ -152,15 +152,14 @@ internal fun AiAppManagerApp(resumeTick: Int, onAbout: () -> Unit, onBack: () ->
     ) { padding ->
         Box(Modifier.fillMaxSize()) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item {
                     Card(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
                         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (!connected || refreshing || busy != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 if (refreshing || busy != null) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                                 Text(
                                     text = busy ?: when {
@@ -172,7 +171,7 @@ internal fun AiAppManagerApp(resumeTick: Int, onAbout: () -> Unit, onBack: () ->
                                     fontWeight = FontWeight.SemiBold,
                                 )
                             }
-                            Text(
+                            if (!connected && !refreshing || loadError != null) Text(
                                 text = actionMessage(loadError ?: snapshot?.message,
                                     if (refreshing) "正在读取智能应用列表…" else "请稍后刷新，或打开系统智能应用确认状态。"),
                                 style = MiuixTheme.textStyles.body2,
@@ -180,7 +179,7 @@ internal fun AiAppManagerApp(resumeTick: Int, onAbout: () -> Unit, onBack: () ->
                             )
                             if (!connected && !refreshing) {
                                 Text(
-                                    "若尚未配置连接，请确认已安装主题壁纸，并在 LSPosed 中为 OuterView 勾选主题壁纸（com.android.thememanager）。配置后重新打开主题壁纸并返回刷新。",
+                                    "在 LSPosed 勾选主题壁纸，重启主题壁纸后刷新。",
                                     style = MiuixTheme.textStyles.body2,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 )
@@ -188,10 +187,10 @@ internal fun AiAppManagerApp(resumeTick: Int, onAbout: () -> Unit, onBack: () ->
                             Button(
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                                 colors = ButtonDefaults.buttonColorsPrimary(),
-                                enabled = available,
+                                enabled = busy == null,
                                 onClick = { picker.launch(arrayOf("*/*")) },
                             ) {
-                                Icon(MiuixIcons.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+                                Icon(MiuixIcons.Symbol.Add.toImageVector(), contentDescription = null, modifier = Modifier.size(20.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Text("导入智能应用")
                             }
@@ -200,12 +199,10 @@ internal fun AiAppManagerApp(resumeTick: Int, onAbout: () -> Unit, onBack: () ->
                 }
                 item {
                     Card(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
-                        BasicComponent(
+                        ArrowPreference(
                             title = "系统智能应用",
-                            summary = "浏览和管理系统中的背屏应用",
                             enabled = busy == null,
                             onClick = ::openSystem,
-                            endActions = { Text("›", style = MiuixTheme.textStyles.title2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary) },
                             insideMargin = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
                         )
                     }
@@ -213,29 +210,10 @@ internal fun AiAppManagerApp(resumeTick: Int, onAbout: () -> Unit, onBack: () ->
 
                 val imported = snapshot?.cards.orEmpty().filter { it.managed }
                 val system = snapshot?.cards.orEmpty().filterNot { it.managed }
-                item { SectionLabel(if (imported.isEmpty()) "我的应用" else "我的应用 · ${imported.size}") }
-                if (snapshot == null && refreshing) {
-                    item {
-                        Card(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
-                            BasicComponent(title = "正在读取应用", summary = "请稍候")
-                        }
-                    }
-                } else if (!connected) {
-                    item {
-                        Card(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
-                            BasicComponent(title = "连接后查看应用", summary = "需要主题壁纸提供智能应用服务。连接后可导入和移除应用。")
-                        }
-                    }
-                } else if (imported.isEmpty()) {
-                    item {
-                        Card(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
-                            Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("从一个小功能开始", style = MiuixTheme.textStyles.title2, fontWeight = FontWeight.SemiBold)
-                                Text("选择智能应用资源包，确认名称后即可导入。", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                            }
-                        }
-                    }
-                } else {
+                if (connected && imported.isEmpty()) {
+                    item { SmallTitle("暂无导入的应用") }
+                } else if (connected) {
+                    item { SmallTitle("我的应用 · ${imported.size}") }
                     items(imported, key = { it.id }) { card ->
                         AiCardRow(
                             card, enabled = available,
@@ -245,7 +223,7 @@ internal fun AiAppManagerApp(resumeTick: Int, onAbout: () -> Unit, onBack: () ->
                     }
                 }
                 if (connected && system.isNotEmpty()) {
-                    item { SectionLabel("来自系统 · ${system.size}") }
+                    item { SmallTitle("来自系统 · ${system.size}") }
                     items(system, key = { "system:${it.id}" }) { card ->
                         AiCardRow(
                             card, enabled = available,
@@ -260,64 +238,41 @@ internal fun AiAppManagerApp(resumeTick: Int, onAbout: () -> Unit, onBack: () ->
             }
 
             preview?.let { pending ->
-                OverlayDialog(
-                    show = true,
-                    title = "导入智能应用",
-                    onDismissRequest = { if (busy == null) preview = null },
-                ) {
-                    Column(
-                        modifier = Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        TextField(
-                            value = displayName,
-                            onValueChange = { displayName = it.take(80) },
-                            label = "应用名称",
-                            singleLine = true,
-                            enabled = busy == null,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Text("应用包中的脚本会在系统背屏中运行，请确认文件来自你信任的来源。", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                        pending.warnings.distinct().forEach { warning ->
-                            Text(warning, style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                PackageInstaller(
+                    kind = PackageKind.APP,
+                    name = displayName,
+                    size = pending.compressedBytes,
+                    icon = pending.icon,
+                    findings = pending.findings,
+                    onRename = { displayName = it },
+                    onDismiss = { preview = null },
+                    onInstall = {
+                        busy = "正在导入应用…"
+                        scope.launch {
+                            try {
+                                val result = serial.withLock { withContext(Dispatchers.IO) { manager.importCard(pending, displayName.trim()) } }
+                                if (result.pending) {
+                                    preview = null
+                                    refresh()
+                                    message(unconfirmedActionMessage("导入", result.message))
+                                } else if (result.success) {
+                                    preview = null
+                                    message(actionMessage(result.message, "应用已导入"))
+                                    refresh()
+                                } else {
+                                    preview = null
+                                    refresh()
+                                    message(importFailureMessage(result.message))
+                                }
+                            } catch (error: Exception) {
+                                if (error is CancellationException) throw error
+                                preview = null
+                                refresh()
+                                message(unconfirmedActionMessage("导入", error.message))
+                            } finally { busy = null }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            TextButton(text = "取消", modifier = Modifier.weight(1f), enabled = busy == null, onClick = { preview = null })
-                            TextButton(
-                                text = if (busy != null) "正在导入…" else "确认导入",
-                                modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.textButtonColorsPrimary(),
-                                enabled = busy == null && displayName.isNotBlank(),
-                                onClick = {
-                                    busy = "正在导入应用…"
-                                    scope.launch {
-                                        try {
-                                            val result = serial.withLock { withContext(Dispatchers.IO) { manager.importCard(pending, displayName.trim()) } }
-                                            if (result.pending) {
-                                                preview = null
-                                                refresh()
-                                                message(unconfirmedActionMessage("导入", result.message))
-                                            } else if (result.success) {
-                                                preview = null
-                                                message(actionMessage(result.message, "应用已导入"))
-                                                refresh()
-                                            } else {
-                                                preview = null
-                                                refresh()
-                                                message(importFailureMessage(result.message))
-                                            }
-                                        } catch (error: Exception) {
-                                            if (error is CancellationException) throw error
-                                            preview = null
-                                            refresh()
-                                            message(unconfirmedActionMessage("导入", error.message))
-                                        } finally { busy = null }
-                                    }
-                                },
-                            )
-                        }
-                    }
-                }
+                    },
+                )
             }
 
             restoreTarget?.let { card ->
@@ -475,7 +430,7 @@ private fun AiCardRow(card: AiCard, enabled: Boolean, onRestore: () -> Unit, onR
                     )
                 }
                 IconButton(onClick = onRemove, enabled = enabled, modifier = Modifier.size(48.dp)) {
-                    Icon(MiuixIcons.Delete, contentDescription = "移除${card.name}", modifier = Modifier.size(22.dp))
+                    Icon(MiuixIcons.Symbol.Delete.toImageVector(), contentDescription = "移除${card.name}", modifier = Modifier.size(22.dp))
                 }
             },
             insideMargin = PaddingValues(start = 18.dp, end = 10.dp, top = 16.dp, bottom = 16.dp),

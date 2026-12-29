@@ -7,7 +7,9 @@ plugins {
 }
 
 android {
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
     namespace = "org.orynnx.outerview.core"
 
     defaultConfig {
@@ -49,7 +51,7 @@ afterEvaluate {
             register<MavenPublication>("release") {
                 groupId = "org.orynnx.outerview"
                 artifactId = "ai-app-core"
-                version = "3.0.0"
+                version = "4.0.0-dev"
                 from(components["release"])
             }
         }

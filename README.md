@@ -4,22 +4,31 @@
 
 # OuterView
 
-OuterView 是小米背屏智能应用管理器，通过主题壁纸原生流程导入、恢复和移除本地 JsCanvas 应用包，并与系统 AI 应用管理同步。
+**4.0.0-dev** 是面向小米 17 Pro、17 Pro Max、18 Pro 和 18 Pro Max 背屏的 Xposed 模块。首页显示框架激活信号与两个宿主的连接状态。点击状态卡查看作用域及分项检测结果。宿主未响应时，先打开对应系统应用，再返回检测。
 
-当前版本 **3.0.0**。需要 Root、LSPosed，以及带有原生背屏智能应用功能的主题壁纸版本。当前没有 Shizuku 后端；不同 HyperOS 版本的兼容性需要单独验证。
+桌面图标、LSPosed 模块设置和系统背屏设置的 OuterView 入口共用首页。长按桌面图标可直接进入智能应用、助手卡片或背屏壁纸。
 
-[下载 APK](https://github.com/Orynnx/OuterView/releases/download/v3.0.0/OuterView-3.0.0.apk) · [下载 Credex 背屏应用](https://github.com/Orynnx/OuterView/releases/download/v3.0.0/Credex-account-1.1.0.zip) · [English](README_EN.md)
+需要 Android 16 或更高版本。
 
-## 使用
+| 功能 | 所需环境 |
+|---|---|
+| 智能应用 | LSPosed 勾选主题壁纸 `com.android.thememanager` |
+| 助手卡片、壁纸 | LSPosed 勾选小米背屏中心 `com.xiaomi.subscreencenter` |
+
+修改作用域后重启对应宿主。助手卡片可试用 [Hello Card](demo/hello-card/hello-card.zip)。三类资源分别管理，无需转换旧包。宿主兼容性取决于 HyperOS 和对应应用版本。开发包使用本机调试签名，无法覆盖异签名的正式包，请保留原应用数据。
+
+[历史正式版 3.0 APK](https://github.com/Orynnx/OuterView/releases/download/v3.0.0/OuterView-3.0.0.apk) · [下载 Credex 背屏应用](https://github.com/Orynnx/OuterView/releases/download/v3.0.0/Credex-account-1.1.0.zip) · [English](README_EN.md)
+
+## 智能应用
 
 1. 安装 APK，在 LSPosed 中启用 OuterView，作用域选择 **主题壁纸 `com.android.thememanager`**。
-2. 重新启动主题壁纸应用，从系统设置的背屏页面，在“应用卡”分组的“AI 生成应用卡”下方点击 **OuterView 智能应用**。系统页面先启动主题宿主，随后打开独立管理 Activity；桌面图标仅显示关于、版本和更新。
-3. 选择可信的 ZIP/MRC，查看预检提示、填写名称并确认导入。
+2. 重启主题壁纸，在系统设置 → 背屏 → 应用卡中点击 **OuterView**，选择「智能应用」。也可以直接从桌面进入。
+3. 选择可信的 ZIP/MRC，在安装页查看应用名称和所需能力，选择「取消」或「安装」。包内声明的能力会列出，实际权限由系统宿主决定。
 4. 对“未在背屏登记”的应用，可确认“恢复显示”以保留原 ID 和资源恢复登记；也可确认移除，或打开“系统智能应用”继续管理。原生应用与本地导入应用均通过系统管理流程处理。
 
 “已在背屏登记”表示持久化登记存在，不等于当前正在背屏上渲染。操作结果未确认或导入失败时，请先刷新列表或到系统智能应用中核对结果，暂勿重复导入；恢复、移除失败后，可从提示框刷新列表，再重新选择应用。
 
-可从原创 [轻触计数器](demo/tap-counter/README.md) 或 [Credex 账户速览](demo/credex-account/README.md) 开始学习。支持 `ContentProviderBinder`、数据绑定和原生命令，不对 MAML 能力做黑名单过滤。
+可从 [Credex 账户速览](demo/credex-account/README.md) 开始学习。支持 `ContentProviderBinder`、数据绑定和原生命令。系统预览和编辑入口取决于资源类型，详见[背屏卡片编辑与预览](docs/REAR_CARD_EDIT_PREVIEW.md)。
 
 ## Credex 背屏应用
 
@@ -37,13 +46,11 @@ OuterView 是小米背屏智能应用管理器，通过主题壁纸原生流程�
 
 About 页面读取本仓库最新正式 GitHub Release，支持检查、下载并打开系统安装器。本地 `-dev` 版本可以识别同版本号的正式版；发布附件使用 `OuterView-X.Y.Z.apk`，升级保持相同签名。
 
-此前的 `3.0.0-dev` APK 尚未包含此修复，需要手动安装本次 3.0.0，之后恢复正常检查。旧版 2.x 管理范围与 3.0 不同，升级前请阅读下方说明。
-
-3.0 已移除旧版助手卡片、壁纸管理及其 Host API。**已有旧卡片与壁纸不会被自动删除或迁移**；旧版安装包和历史文档不能视为当前使用说明。
+4.0 重新接入 2.4.1 的助手和壁纸接口，保留 3.0 的智能应用流程。参见[版本演变](docs/VERSIONS.md)。
 
 ## 构建
 
-使用 JDK 17 和 Android SDK 37：
+使用 JDK 21 或更高版本和 Android SDK 37.2 构建。
 
 ```bash
 ./gradlew :core:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug

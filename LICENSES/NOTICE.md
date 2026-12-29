@@ -1,12 +1,29 @@
 # Third-party notices
 
-OuterView itself is licensed under GNU GPL-3.0. Its distributed APK contains the following
-runtime dependency families, all under permissive licenses:
+OuterView is licensed under GNU GPL-3.0.
+
+## Adapted source
+
+OuterView's `HomeMiuix.kt`, `Home.kt` and `BottomBarMiuix.kt` adapt the MIUIX
+home page, status and information cards, preferences, navigation bar,
+insets and scroll behavior from KernelSU Manager by weishu
+and the KernelSU contributors (GPL-3.0-or-later). OuterView modified these
+components on 2026-12-29 to display Xposed status and rear-display hosts,
+use a single-line refresh toolbar and navigate to OuterView tools.
+The upstream revision is [747fc27](https://github.com/tiann/KernelSU/tree/747fc27a73651f152578496f953ee0efb6787919/manager/app/src/main/java/me/weishu/kernelsu/ui)
+(`screen/home/HomeMiuix.kt`, `component/bottombar/NavigationRailMiuix.kt`,
+`component/bottombar/BottomBarMiuix.kt`, `MainActivity.kt`,
+`util/TopAppBarScroll.kt`). See the GPL text in the source distribution's
+`LICENSE`.
+
+## Runtime dependencies
+
+The distributed APK contains the following runtime dependency families:
 
 | Component family | Selected license |
 | --- | --- |
 | AndroidX, Jetpack Compose, Material Components, Android Gradle generated support | Apache-2.0 |
-| Miuix 0.9.3 and its Compose Multiplatform support | Apache-2.0 |
+| Miuix 0.9.5-rc07 (including Glass, Blur and Symbols) and Compose Multiplatform support | Apache-2.0 |
 | MaterialKolor dynamic color utilities | MIT |
 | Kotlin standard library and kotlinx Coroutines/Serialization | Apache-2.0 |
 | YukiHookAPI 1.3.1 | Apache-2.0 |

@@ -1,6 +1,6 @@
 # 智能应用接入架构
 
-本文对应 `3.0.0` 正式版本。当前只保留智能应用管理：`core.ai`、必要的安全辅助代码，以及主题壁纸进程中的 Hook。旧助手和壁纸 Host API 已移除。
+本文描述 4.0 中沿用的智能应用流程。助手与壁纸分别通过背屏中心的 Assistant v5 和 Wallpaper v3 接口工作。
 
 ```text
 Compose 管理页
@@ -16,7 +16,7 @@ Compose 管理页
 
 ## 连接与协议
 
-桌面入口 `MainActivity` 仅提供关于、版本和更新。管理页由独立的 `AiAppManagerActivity` 承载；背屏设置的原生“应用卡”分组在 AI 项之后插入 OuterView 控制器，复用系统 Adapter 的行高、分组圆角和点击反馈。只对这一控制器实例替换标题和跳转，原有系统项保持其原生行为。先进入系统页面会启动主题宿主，管理页仍需通过完整接口就绪检查。
+桌面、LSPosed 和系统背屏设置共用 MainActivity。系统背屏页在 AI 项之后插入 OuterView 控制器，沿用系统行样式。旧版 AiAppManagerActivity 通过别名兼容。三个快捷方式通过显式 Intent 选择起始页面，返回时先回首页。
 
 `AiAppHostContract` 定义 API v1。客户端向主题包发送 `REQUEST_AI_APP_HOST_SERVICE`，在 `hostApiBundle` 中携带 `callback` Binder。接收器要求调用者具有 OuterView 的签名权限；每次服务调用还核对调用 UID 对应的包名。客户端只接受主题 UID 的回调，并检查 `apiVersion`、`providerPackage` 和 `ready`。
 

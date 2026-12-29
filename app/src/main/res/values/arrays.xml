@@ -2,5 +2,6 @@
 <resources>
     <string-array name="module_scope">
         <item>com.android.thememanager</item>
+        <item>com.xiaomi.subscreencenter</item>
     </string-array>
 </resources>

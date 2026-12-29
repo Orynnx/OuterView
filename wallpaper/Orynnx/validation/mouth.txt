@@ -1,0 +1,8 @@
+904 x 572 Android MAML canvas, pixels.
+Horizontal offset: nose mask centroid vs midpoint of mouth span.
+Vertical difference: absolute difference between mean row on left/right mouth halves.
+Limits: horizontal offset < 1 px, vertical difference < 0.5 px.
+PASS lite-day.png: nose 649.111, lips 649.000, offset 0.111, vertical difference 0.017
+PASS lite-enterAod.png: nose 755.073, lips 755.500, offset 0.427, vertical difference 0.001
+PASS full-day.png: nose 649.032, lips 648.500, offset 0.532, vertical difference 0.057
+PASS full-enterAod.png: nose 759.073, lips 759.500, offset 0.427, vertical difference 0.001

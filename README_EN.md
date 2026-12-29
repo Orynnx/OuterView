@@ -1,16 +1,16 @@
 # OuterView
 
-OuterView manages intelligent apps on Xiaomi rear displays. It imports local JsCanvas packages, lists applied apps, and removes them through Xiaomi's native management flow.
+OuterView is an Xposed module for the rear displays of the Xiaomi 17 Pro, 17 Pro Max, 18 Pro and 18 Pro Max. It manages local MAML apps, assistant cards and wallpapers. The installer lists the capabilities it detects before you choose whether to install a package.
 
-Current version: **3.0.0**. Requires root, LSPosed, and a compatible Themes app with native rear-display intelligent-app support. There is currently no Shizuku backend. Compatibility must be checked for each HyperOS version.
+**4.0.0-dev** uses a shared MIUIX home screen for the launcher, LSPosed and rear-display settings. Long-press the launcher icon to open a manager directly. Assistant and wallpaper management require the LSPosed scope `com.xiaomi.subscreencenter`. AI apps require a compatible Themes host.
 
-[Download APK](https://github.com/Orynnx/OuterView/releases/download/v3.0.0/OuterView-3.0.0.apk) · [Download Credex rear app](https://github.com/Orynnx/OuterView/releases/download/v3.0.0/Credex-account-1.1.0.zip)
+[Previous release 3.0](https://github.com/Orynnx/OuterView/releases/download/v3.0.0/OuterView-3.0.0.apk) · [Download Credex rear app](https://github.com/Orynnx/OuterView/releases/download/v3.0.0/Credex-account-1.1.0.zip)
 
 ## Use
 
 1. Install the APK and enable OuterView in LSPosed.
 2. Select **Themes, `com.android.thememanager`**, as the module scope, then restart the Themes app.
-3. In rear-display settings, tap **OuterView 智能应用** below the AI-generated app entry in the app-card group. This starts the Themes host before opening the separate manager activity. The launcher opens About, version, and updates only. Select a trusted ZIP/MRC package in the manager.
+3. In rear-display settings, tap **OuterView** in the app-card group, select **智能应用**, then choose a trusted ZIP/MRC package.
 4. Review the preview, choose a name, and confirm import. For an app marked "Not registered on the rear display", confirm "Restore display" to restore its registration using the original ID and resources. You can also confirm removal or open the system intelligent-app manager.
 
 "Registered on the rear display" means a persistent registration exists; it does not establish that the app is currently rendering. If an operation is unconfirmed or import fails, refresh the list or check the system intelligent-app manager before importing again. After a restore or removal failure, refresh from the dialog and select the app again.
@@ -29,7 +29,7 @@ About checks this repository's latest stable GitHub Release. Local `-dev` builds
 
 ## Build
 
-Use JDK 17 and Android SDK 37:
+Build with JDK 21 or later and Android SDK 37.2.
 
 ```bash
 ./gradlew :core:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug

@@ -1,0 +1,1 @@
+Glasmio Glass 0.1.0, io.github.neoruaa.glasmio. Apache License 2.0. Adapted lens displacement, chromatic aberration and edge math to Python glyph rendering. Modified for OuterView. See Glasmio-LICENSE.txt.

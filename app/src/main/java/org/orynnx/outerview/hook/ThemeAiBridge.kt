@@ -123,7 +123,6 @@ internal class ThemeAiBridge(private val context: Context, private val hostLoade
         // Refresh never launches the rear display. Durable registration is separate from live loading.
         val disk = readDiskRegistry()
         val widgets = widgetExtras()
-        AiRegistryPolicy.requireTransition(disk, readDiskRegistry())
         val diskById = disk.associateBy { it.id }
         val runtime = registryRecords(widgets)
         val registryReady = disk == runtime
@@ -194,10 +193,13 @@ internal class ThemeAiBridge(private val context: Context, private val hostLoade
             File(stage, "app/app_icon.png").writeBytes(parsed.appIconBytes ?: placeholder(192, 192, name))
             File(stage, "preview/preview.png").writeBytes(parsed.previewBytes ?: placeholder(452, 488, name))
             val marker = JSONObject().put("providerPackage", OWNER).put("formatVersion", 1).toString()
-            val params = paramsConstructor().newInstance(
+            val constructor = paramsConstructor()
+            val args = arrayOf<Any?>(
                 id, source.absolutePath, name, null, "由 OuterView 本地导入", null, null,
                 null, null, null, null, false, marker, sha256(source),
             )
+            // 主题壁纸 11.6.2.2 在 mtzHash 后增加了非空 source，沿用系统构造器的默认值。
+            val params = constructor.newInstance(*(if (constructor.parameterCount == 15) args + "generated" else args))
             // A connected service can still hold an empty, uninitialized launcher list.
             // Read its durable registry first and never let that empty list replace old cards.
             val before = ensureRegistryReady()
@@ -540,7 +542,9 @@ internal class ThemeAiBridge(private val context: Context, private val hostLoade
 
     private fun paramsConstructor() = paramsClass.declaredConstructors.singleOrNull { constructor ->
         val p = constructor.parameterTypes
-        p.size == 14 && p.indices.all { p[it] == if (it == 11) Boolean::class.javaPrimitiveType else String::class.java }
+        p.size in 14..15 && p.indices.all {
+            p[it] == if (it == 11) Boolean::class.javaPrimitiveType else String::class.java
+        }
     }?.apply { isAccessible = true } ?: error("当前主题 ApplyParams 结构不受支持")
 
     private fun hostClass(name: String): Class<*> = Class.forName(name, false, hostLoader)

@@ -24,7 +24,7 @@ internal class AiAppHostClient {
                 AiAppHostContract.HOST_PACKAGE, PackageManager.ApplicationInfoFlags.of(0),
             ).uid
         } catch (_: PackageManager.NameNotFoundException) {
-            message = "找不到系统主题应用"
+            message = "主题壁纸未连接"
             return false
         }
         val candidate = AtomicReference<IAiAppHostService?>()

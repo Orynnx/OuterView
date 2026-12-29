@@ -1,0 +1,238 @@
+[
+ {
+  "meshIndex": 0,
+  "positionCount": 2702,
+  "attributes": [
+   "POSITION"
+  ],
+  "indexCount": 16200,
+  "indexSourceComponent": 5123,
+  "file": "mesh-00.glb"
+ },
+ {
+  "meshIndex": 1,
+  "positionCount": 1602,
+  "attributes": [
+   "POSITION"
+  ],
+  "indexCount": 9600,
+  "indexSourceComponent": 5123,
+  "file": "mesh-01.glb"
+ },
+ {
+  "meshIndex": 2,
+  "positionCount": 1602,
+  "attributes": [
+   "POSITION"
+  ],
+  "indexCount": 9600,
+  "indexSourceComponent": 5123,
+  "file": "mesh-02.glb"
+ },
+ {
+  "meshIndex": 3,
+  "positionCount": 1602,
+  "attributes": [
+   "POSITION"
+  ],
+  "indexCount": 9600,
+  "indexSourceComponent": 5123,
+  "file": "mesh-03.glb"
+ },
+ {
+  "meshIndex": 4,
+  "positionCount": 1602,
+  "attributes": [
+   "POSITION"
+  ],
+  "indexCount": 9600,
+  "indexSourceComponent": 5123,
+  "file": "mesh-04.glb"
+ },
+ {
+  "meshIndex": 5,
+  "positionCount": 1601,
+  "attributes": [
+   "POSITION"
+  ],
+  "indexCount": 9594,
+  "indexSourceComponent": 5123,
+  "file": "mesh-05.glb"
+ },
+ {
+  "meshIndex": 6,
+  "positionCount": 1602,
+  "attributes": [
+   "POSITION"
+  ],
+  "indexCount": 9600,
+  "indexSourceComponent": 5123,
+  "file": "mesh-06.glb"
+ },
+ {
+  "meshIndex": 7,
+  "positionCount": 7002,
+  "attributes": [
+   "POSITION",
+   "COLOR_0"
+  ],
+  "colorType": "VEC4",
+  "indexCount": 42000,
+  "indexSourceComponent": 5123,
+  "file": "mesh-07.glb"
+ },
+ {
+  "meshIndex": 8,
+  "positionCount": 7002,
+  "attributes": [
+   "POSITION",
+   "COLOR_0"
+  ],
+  "colorType": "VEC4",
+  "indexCount": 42000,
+  "indexSourceComponent": 5123,
+  "file": "mesh-08.glb"
+ },
+ {
+  "meshIndex": 9,
+  "positionCount": 4252,
+  "attributes": [
+   "POSITION",
+   "COLOR_0"
+  ],
+  "colorType": "VEC4",
+  "indexCount": 25500,
+  "indexSourceComponent": 5123,
+  "file": "mesh-09.glb"
+ },
+ {
+  "meshIndex": 10,
+  "positionCount": 4252,
+  "attributes": [
+   "POSITION",
+   "COLOR_0"
+  ],
+  "colorType": "VEC4",
+  "indexCount": 25500,
+  "indexSourceComponent": 5123,
+  "file": "mesh-10.glb"
+ },
+ {
+  "meshIndex": 11,
+  "positionCount": 2302,
+  "attributes": [
+   "POSITION",
+   "COLOR_0"
+  ],
+  "colorType": "VEC4",
+  "indexCount": 13800,
+  "indexSourceComponent": 5123,
+  "file": "mesh-11.glb"
+ },
+ {
+  "meshIndex": 12,
+  "positionCount": 3602,
+  "attributes": [
+   "POSITION",
+   "COLOR_0"
+  ],
+  "colorType": "VEC4",
+  "indexCount": 21600,
+  "indexSourceComponent": 5123,
+  "file": "mesh-12.glb"
+ },
+ {
+  "meshIndex": 13,
+  "positionCount": 19504,
+  "attributes": [
+   "POSITION",
+   "COLOR_0"
+  ],
+  "colorType": "VEC4",
+  "indexCount": 117000,
+  "indexSourceComponent": 5123,
+  "file": "mesh-13.glb"
+ },
+ {
+  "meshIndex": 14,
+  "positionCount": 1652,
+  "attributes": [
+   "POSITION",
+   "TEXCOORD_0"
+  ],
+  "indexCount": 9900,
+  "indexSourceComponent": 5123,
+  "file": "mesh-14.glb"
+ },
+ {
+  "meshIndex": 15,
+  "positionCount": 1652,
+  "attributes": [
+   "POSITION",
+   "TEXCOORD_0"
+  ],
+  "indexCount": 9900,
+  "indexSourceComponent": 5123,
+  "file": "mesh-15.glb"
+ },
+ {
+  "meshIndex": 16,
+  "positionCount": 584,
+  "attributes": [
+   "POSITION",
+   "COLOR_0"
+  ],
+  "colorType": "VEC4",
+  "indexCount": 2697,
+  "indexSourceComponent": 5123,
+  "file": "mesh-16.glb"
+ },
+ {
+  "meshIndex": 17,
+  "positionCount": 582,
+  "attributes": [
+   "POSITION",
+   "COLOR_0"
+  ],
+  "colorType": "VEC4",
+  "indexCount": 2700,
+  "indexSourceComponent": 5123,
+  "file": "mesh-17.glb"
+ },
+ {
+  "meshIndex": 18,
+  "positionCount": 552,
+  "attributes": [
+   "POSITION",
+   "COLOR_0"
+  ],
+  "colorType": "VEC4",
+  "indexCount": 3300,
+  "indexSourceComponent": 5123,
+  "file": "mesh-18.glb"
+ },
+ {
+  "meshIndex": 19,
+  "positionCount": 3478,
+  "attributes": [
+   "POSITION",
+   "COLOR_0"
+  ],
+  "colorType": "VEC4",
+  "indexCount": 19500,
+  "indexSourceComponent": 5123,
+  "file": "mesh-19.glb"
+ },
+ {
+  "meshIndex": 20,
+  "positionCount": 3509,
+  "attributes": [
+   "POSITION",
+   "COLOR_0"
+  ],
+  "colorType": "VEC4",
+  "indexCount": 19497,
+  "indexSourceComponent": 5123,
+  "file": "mesh-20.glb"
+ }
+]

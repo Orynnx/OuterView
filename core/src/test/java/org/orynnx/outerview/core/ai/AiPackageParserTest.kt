@@ -22,6 +22,38 @@ class AiPackageParserTest {
         assertTrue(parsed.warnings.any { it.contains("可执行 JavaScript") })
     }
 
+    @Test fun `raw MRC preserves its artwork name and exact script payload`() {
+        val png = byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10, 0)
+        val raw = archive(
+            "manifest.xml" to manifest,
+            "description.xml" to "<MIUI-Theme><title>星轨</title></MIUI-Theme>".toByteArray(),
+            "preview/preview_dark.png" to (png + 2.toByte()),
+            "preview/preview.png" to png,
+            "app/app_icon.png" to (png + 1.toByte()),
+        )
+        val parsed = AiPackageParser.parse(save(raw))
+        assertArrayEquals(raw, parsed.mamlZipBytes)
+        assertEquals("星轨", parsed.name)
+        assertArrayEquals(png, parsed.previewBytes)
+        assertArrayEquals(png + 1.toByte(), parsed.appIconBytes)
+        assertEquals(1, parsed.warnings.size)
+    }
+
+    @Test fun `inner artwork fills missing outer fields but an outer preview wins`() {
+        val png = byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10, 0)
+        val inner = archive("manifest.xml" to manifest, "preview.png" to png, "app_icon.png" to png)
+        val wrapped = AiPackageParser.parse(save(archive("rearscreen" to inner)))
+        assertArrayEquals(png, wrapped.previewBytes)
+        assertArrayEquals(png, wrapped.appIconBytes)
+        val outerPreview = png + 2.toByte()
+        val override = AiPackageParser.parse(save(archive("rearscreen" to inner, "preview/preview.png" to outerPreview)))
+        assertArrayEquals(outerPreview, override.previewBytes)
+        assertArrayEquals(png, override.appIconBytes)
+        assertThrows(IllegalArgumentException::class.java) {
+            AiPackageParser.parse(save(archive("manifest.xml" to manifest, "preview.png" to ByteArray(12))))
+        }
+    }
+
     @Test fun `theme wrapper resolves friendly name and returns only inner maml archive`() {
         val inner = archive("manifest.xml" to manifest)
         val png = byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10, 0)
@@ -109,12 +141,20 @@ class AiPackageParserTest {
         assertTrue(temporary.root.listFiles().orEmpty().none { it.name.startsWith("ai-validate-") })
     }
 
-    @Test fun `rejects ambiguous entry points missing scripts and malformed xml`() {
+    @Test fun `pure MAML accepted without fake scripts and external capabilities remain visible`() {
+        val art = """<Widget><Text text="hello"/></Widget>""".toByteArray()
+        val parsed = AiPackageParser.parse(save(archive("manifest.xml" to art)))
+        assertTrue(parsed.findings.isEmpty())
+        assertFalse(parsed.warnings.any { "JavaScript" in it })
+        val nested = """<Group><ContentProviderBinder uri="content://example/cards"/><IntentCommand action="open"/></Group>"""
+        val app = AiPackageParser.parse(save(archive("manifest.xml" to manifest, "page.xml" to nested.toByteArray())))
+        assertEquals(setOf("JavaScript", "ContentProviderBinder", "IntentCommand"), app.findings.map { it.type }.toSet())
+    }
+
+    @Test fun `rejects ambiguous entry points and malformed xml`() {
         val inner = archive("manifest.xml" to manifest)
         invalid(archive("manifest.xml" to manifest, "rearscreen" to inner))
         invalid(archive("rearscreen" to inner, "rearScreen.mrc" to inner))
-        invalid(archive("manifest.xml" to "<Widget><Text text=\"hello\"/></Widget>".toByteArray()))
-        invalid(archive("manifest.xml" to "<Widget><JsCanvas><Script/></JsCanvas></Widget>".toByteArray()))
         invalid(archive("manifest.xml" to "<Widget>".toByteArray()))
     }
 

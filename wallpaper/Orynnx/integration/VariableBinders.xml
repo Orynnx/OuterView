@@ -1,0 +1,19 @@
+<?xml version='1.0' encoding='utf-8'?>
+<VariableBinders>
+  <SensorBinder name="gravitySource" type="gravity" rate="1" threshold="0.02" enable="true">
+    <Variable name="ovGravityX" index="0" type="double" default="0" />
+    <Variable name="ovGravityY" index="1" type="double" default="0" />
+    <Variable name="ovGravityZ" index="2" type="double" default="0" />
+  </SensorBinder>
+  <BroadcastBinder name="powerSource" action="android.intent.action.BATTERY_CHANGED">
+    <Variable name="ovBatteryStatus" extra="status" type="int" default="0" />
+  </BroadcastBinder>
+  <ContentProviderBinder name="weatherSource" uri="content://weather/actualWeatherData/2" countName="ovWeatherRows" updateInterval="900" columns="temperature,description">
+    <Variable name="ovTemperature" column="temperature" type="string" row="0" />
+    <Variable name="ovDescription" column="description" type="string" row="0" />
+  </ContentProviderBinder>
+  <ContentProviderBinder name="stepsSource" uri="content://com.mi.health.provider.main/activity/steps/brief" countName="ovStepRows" updateInterval="180" columns="steps,goal">
+    <Variable name="ovSteps" column="steps" type="int" row="0" />
+    <Variable name="ovGoal" column="goal" type="int" row="0" />
+  </ContentProviderBinder>
+</VariableBinders>

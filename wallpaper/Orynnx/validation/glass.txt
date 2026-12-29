@@ -1,0 +1,8 @@
+Android 36 / Xiaomi MAML / 904 x 572. Clock ROI (302,63)-(854,186).
+Channel intensity: 0-255. Optical tilt from left to right. Daylight fixture readings.
+full glassLeft 15:36 tilt -1.000, desktop vs device mean abs delta 0.251, p99 1.00
+full glassMid 15:36 tilt 0.500, desktop vs device mean abs delta 0.306, p99 1.00
+full glassRight 15:36 tilt 1.000, desktop vs device mean abs delta 0.251, p99 1.00
+full glassRest 15:36 tilt 0.000, desktop vs device mean abs delta 0.251, p99 1.00
+full across full stroke: 3133 brighter pixels and 3360 darker pixels by more than 18 levels.
+full after release vs neutral, max drift 0 levels.

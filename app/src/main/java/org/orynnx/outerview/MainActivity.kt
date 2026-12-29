@@ -16,7 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
@@ -29,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
@@ -41,7 +41,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             OuterViewTheme {
-                AboutApp(resumeTick)
+                Home(resumeTick, intent.action)
             }
         }
     }
@@ -53,11 +53,10 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun AboutApp(resumeTick: Int) {
+internal fun AboutApp(resumeTick: Int) {
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val scrollBehavior = MiuixScrollBehavior()
     var checkingUpdate by remember { mutableStateOf(false) }
     var update by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var updateMessage by remember { mutableStateOf<String?>(null) }
@@ -200,18 +199,19 @@ private fun AboutApp(resumeTick: Int) {
         }
     }
     Scaffold(topBar = {
-        TopAppBar(
+        SmallTopAppBar(
+            navigationIconPadding = 8.dp,
+            actionIconPadding = 8.dp,
+            navigationIcon = { org.orynnx.outerview.BackButton() },
             title = "关于",
-            scrollBehavior = scrollBehavior,
         )
     }) { padding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .consumeWindowInsets(padding)
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+                .consumeWindowInsets(padding),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item {
@@ -223,45 +223,37 @@ private fun AboutApp(resumeTick: Int) {
                 ) {
                     Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("OuterView", style = MiuixTheme.textStyles.title1, fontWeight = FontWeight.Bold)
-                        Text("小米背屏智能应用管理器", style = MiuixTheme.textStyles.title2)
-                        Text("导入本地应用包，与系统 AI 应用管理同步。", style = MiuixTheme.textStyles.body2)
-                        Text("请从系统设置 → 背屏 → OuterView 智能应用进入管理页面。", style = MiuixTheme.textStyles.body2)
+                        Text("小米背屏资源管理", style = MiuixTheme.textStyles.title2)
                     }
                 }
             }
             item {
-                Card(
-                    onClick = { uriHandler.openUri("https://github.com/Orynnx/OuterView") },
-                    showIndication = true,
-                    cornerRadius = 20.dp,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text("开源项目主页", fontWeight = FontWeight.SemiBold)
-                        Text("github.com/Orynnx/OuterView", color = MiuixTheme.colorScheme.primary)
-                    }
+                Card(Modifier.fillMaxWidth()) {
+                    ArrowPreference(
+                        title = "开源项目主页",
+                        summary = "github.com/Orynnx/OuterView",
+                        onClick = { uriHandler.openUri("https://github.com/Orynnx/OuterView") },
+                    )
                 }
             }
             item {
                 Card(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
                     BasicComponent(title = "当前版本", summary = BuildConfig.VERSION_NAME)
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
-                    BasicComponent(
+                    ArrowPreference(
                         title = "开源许可",
                         summary = "GPL-3.0 · 查看许可与第三方声明",
                         onClick = { uriHandler.openUri("https://github.com/Orynnx/OuterView/blob/main/LICENSE") },
-                        endActions = { Text("›", color = MiuixTheme.colorScheme.onSurfaceVariantSummary) },
                     )
-                    BasicComponent(
+                    ArrowPreference(
                         title = "第三方声明",
                         summary = "依赖组件的版权与许可",
                         onClick = { uriHandler.openUri("https://github.com/Orynnx/OuterView/tree/main/LICENSES") },
-                        endActions = { Text("›", color = MiuixTheme.colorScheme.onSurfaceVariantSummary) },
                     )
                 }
             }
             item { HorizontalDivider() }
-            item { Text("应用更新", style = MiuixTheme.textStyles.title2, fontWeight = FontWeight.SemiBold) }
+            item { SmallTitle("应用更新") }
             if (checkingUpdate) {
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -357,7 +349,7 @@ private fun AboutApp(resumeTick: Int) {
 
 @Composable
 internal fun OuterViewTheme(content: @Composable () -> Unit) {
-    val controller = remember { ThemeController(ColorSchemeMode.System) }
+    val controller = remember { ThemeController(ColorSchemeMode.MonetSystem) }
     val view = LocalView.current
     val dark = isSystemInDarkTheme()
     SideEffect {

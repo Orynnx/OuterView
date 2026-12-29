@@ -1,0 +1,13 @@
+PASS single enhanced build carries gravity, battery and both content binders; live motion/display/gesture commands match
+PASS all 30 poses, maximum chin crop 22 px, mouth and cheek marks above edge
+Max ear / single digit coverage 11.56 % for pose, slot, digit (5, 3, 2)
+Face 0: nose 286.28, lips 285.00, asymmetry 0.00 px
+Face 1: nose 286.28, lips 285.50, asymmetry 0.02 px
+PASS 606 battery states with +8 px camera protectors, including full charge and low battery
+PASS ears, both cheeks, hold/drag/rebound, release outside, sleep, 12 taps, reversal, charge event, empty data
+PASS 61 drag samples, bilateral highlights, release, tap, cancel, sleep during touch, wake and settle
+PASS 41 continuous gravity tilts, upright/missing rest, vertical depth, touch priority, AOD sensor gating and fade
+PASS immediate tap pulse (lean+squash+rebound) and analog drag follow: 33 pulls, same-pose 1px steps, 2-sided release bounce
+PASS 681 transition positions, including 531 with sleep outline and no time collision
+PASS Google Sans Version 14.000;[08f2ac800] / tnum & calt / 1440 shaped strings / 681 scales / max per-glyph alpha MAE 0.386 of 255
+PASS packaged layout, 1440 clock combinations, 1320-frame preview, AOD, gravity depth, live touch transforms, gestures, power, optical tilt

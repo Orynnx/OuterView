@@ -11,6 +11,7 @@
 
     <application
         android:allowBackup="false"
+        android:enableOnBackInvokedCallback="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
@@ -25,6 +26,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true">
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -32,9 +34,10 @@
             </intent-filter>
         </activity>
 
-        <activity
+        <!-- 兼容尚未重启的旧版主题壁纸入口 -->
+        <activity-alias
             android:name=".AiAppManagerActivity"
-            android:label="智能应用"
+            android:targetActivity=".MainActivity"
             android:exported="true" />
 
         <provider

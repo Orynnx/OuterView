@@ -1,6 +1,6 @@
 # Core API 与开发
 
-本文针对正式版本 `3.0.0`。新 API 位于 `org.orynnx.outerview.core.ai`；旧助手、壁纸管理 API 不再提供。
+本文描述 4.0 的智能应用 API。助手、壁纸接口分别位于 core.hostapi、core.wallpaperapi。
 
 ## 模块与环境
 
@@ -8,7 +8,7 @@
 - `app/`：Compose 管理页、应用更新功能，以及运行在 `com.android.thememanager` 的 LSPosed Hook。
 - `demo/tap-counter/`：原创 JsCanvas 学习样例与 Python 标准库打包脚本。
 
-构建要求 JDK 17、Android SDK 37。当前 minSdk/targetSdk 为 36，compileSdk 为 37。Gradle Wrapper 由仓库提供：
+构建使用 JDK 21 或更高版本和 Android SDK 37.2。当前 minSdk/targetSdk 为 36，compileSdk 为 37.2。使用仓库中的 Gradle Wrapper 构建。
 
 ```bash
 ./gradlew :core:testDebugUnitTest :app:testDebugUnitTest
@@ -16,7 +16,7 @@
 python3 demo/tap-counter/build_example.py
 ```
 
-Windows 对应使用 `.\gradlew.bat` 和 `py -3`，将 `JAVA_HOME` 指向 JDK 17。Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`。这些命令是验证入口，不表示本文已经执行并通过。
+Windows 对应使用 `.\gradlew.bat` 和 `py -3`，将 `JAVA_HOME` 指向 JDK 21 或更高版本。Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`。
 
 ## 公共端点
 
@@ -94,7 +94,7 @@ Bundle openSystemManager()
 
 外部 UI 不能只替换 provider 包名：客户端、签名权限、Hook调用方检查和契约必须成套调整。建议先在仓库内通过 `implementation(project(":core"))` 接入。
 
-本地 AAR 可用 `./gradlew :core:publishReleasePublicationToMavenLocal` 生成，当前坐标为 `org.orynnx.outerview:ai-app-core:3.0.0`。这是本地发布任务，不表示远程仓库存在该版本。
+本地 AAR 可用 `./gradlew :core:publishReleasePublicationToMavenLocal` 生成，当前坐标为 `org.orynnx.outerview:ai-app-core:4.0.0-dev`。这是本地发布任务，不表示远程仓库存在该版本。
 
 ## 调试与验收
 

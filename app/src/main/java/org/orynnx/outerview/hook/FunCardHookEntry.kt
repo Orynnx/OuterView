@@ -16,6 +16,12 @@ class FunCardHookEntry : IYukiHookXposedInit {
     }
 
     override fun onHook() {
-        encase(AiAppHostHook())
+        encase(
+            AiAppHostHook(),
+            CustomRearCardHook(),
+            RearWallpaperHostHook(),
+            NativeCardEditorHook(),
+            ThemeWallpaperSyncHook(),
+        )
     }
 }

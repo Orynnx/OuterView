@@ -25,6 +25,11 @@ class AiAppManager private constructor(context: Context) {
         @JvmStatic fun create(context: Context): AiAppManager = AiAppManager(context)
     }
 
+    /** 只握手，不读取应用列表，也不触碰导入会话。 */
+    suspend fun isHostReady(): Boolean = withContext(Dispatchers.IO) {
+        AiAppHostClient().connect(appContext)
+    }
+
     suspend fun snapshot(): AiAppSnapshot = withContext(Dispatchers.IO) {
         operationMutex.withLock {
             previews.prune()
@@ -61,7 +66,7 @@ class AiAppManager private constructor(context: Context) {
                 }
                 val parsed = AiPackageParser.parse(staging)
                 val token = previews.put(staging)
-                AiImportPreview(token, parsed.name, parsed.warnings)
+                AiImportPreview(token, parsed.name, parsed.warnings, parsed.findings, staging.length(), parsed.appIconBytes)
             } catch (error: Throwable) {
                 staging.delete()
                 throw error
