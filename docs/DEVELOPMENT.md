@@ -5,7 +5,7 @@
 ## 模块与环境
 
 - `core/`：无 Compose 的 Android Library，包含公共模型、导入校验、预览会话、Binder 客户端及安全辅助代码。
-- `app/`：Compose 管理页、应用更新功能，以及运行在 `com.android.thememanager` 的 LSPosed Hook。
+- `app/`：Compose 管理页、应用更新功能，以及运行在 `com.android.thememanager` 和 `com.xiaomi.subscreencenter` 的 LSPosed Hook。
 - `demo/tap-counter/`：原创 JsCanvas 学习样例与 Python 标准库打包脚本。
 
 构建使用 JDK 21 或更高版本和 Android SDK 37.2。当前 minSdk/targetSdk 为 36，compileSdk 为 37.2。使用仓库中的 Gradle Wrapper 构建。
@@ -94,7 +94,7 @@ Bundle openSystemManager()
 
 外部 UI 不能只替换 provider 包名：客户端、签名权限、Hook调用方检查和契约必须成套调整。建议先在仓库内通过 `implementation(project(":core"))` 接入。
 
-本地 AAR 可用 `./gradlew :core:publishReleasePublicationToMavenLocal` 生成，当前坐标为 `org.orynnx.outerview:ai-app-core:4.0.0-dev`。这是本地发布任务，不表示远程仓库存在该版本。
+本地 AAR 可用 `./gradlew :core:publishReleasePublicationToMavenLocal` 生成，当前坐标为 `org.orynnx.outerview:ai-app-core:4.0.0`。这是本地发布任务，不表示远程仓库存在该版本。
 
 ## 调试与验收
 

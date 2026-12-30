@@ -155,6 +155,9 @@ def inject_avatar_physics(root):
     # Defaults correspond to the native editor's var_config.xml.
     for name, val in (
         ("cfgOpen", "0"),
+        ("cfgReverse", "1"),
+        ("cfgHeadX", "12"),
+        ("cfgHeadY", "10"),
         ("cfgGyro", "1"),       # 0=low(0.55x) 1=mid(1.0x) 2=high(1.45x) 3=off(0)
         ("cfgAutoCal", "1"),    # 1=auto-latch neutral pose on wake
         ("cfgInk", "1"),        # 1=Contour outlines on
@@ -178,7 +181,7 @@ def inject_avatar_physics(root):
     # gravX/Y, after the raw sensor validity check, in MAML evaluation order.
     gravity = root.find("Var[@name='gravX']")
     at = list(root).index(gravity)
-    for name in ("cfgGyro", "cfgAutoCal", "cfgGyroGain"):
+    for name in ("cfgGyro", "cfgAutoCal", "cfgReverse", "cfgHeadX", "cfgHeadY", "cfgGyroGain"):
         node = root.find(f"Var[@name='{name}']")
         root.remove(node)
         root.insert(at, node)
@@ -189,6 +192,10 @@ def inject_avatar_physics(root):
         root.insert(at, ET.Element("Var", name=name, expression=expression))
         at += 1
 
+    # Editor sliders are nonnegative. Centre the default on the original pose.
+    motion("headDX", "4*(max(0,min(24,#cfgHeadX))-12)")
+    motion("headDY", "4*(max(0,min(14,#cfgHeadY))-10)")
+    motion("gyroSign", "ifelse(#cfgReverse,0-1,1)")
     motion("trackingOn", "#gravOn*not(#aod)*not(eq(#cfgGyro,3))")
     motion("newPose", "not(#lastTracking)*#trackingOn")
     motion("lastTracking", "#trackingOn")
@@ -212,10 +219,22 @@ def inject_avatar_physics(root):
         # Continuous dead zone before sensitivity gain suppresses hand tremor.
         d = "#delta"+axis
         root.find(f"Var[@name='{output}']").set("expression",
-            f"#trackingOn*max(0-1,min(1,(max(0,{d}-0.006)+min(0,{d}+0.006))*#cfgGyroGain))")
+            f"#gyroSign*#trackingOn*max(0-1,min(1,(max(0,{d}-0.006)+min(0,{d}+0.006))*#cfgGyroGain))")
 
     for btn in root.findall("Button"):
         bname = btn.attrib.get("name")
+        if bname in ("earLeftButton","earRightButton","petButton","cheekButton"):
+            btn.set("x",btn.get("x")+"+#headDX")
+            btn.set("y",btn.get("y")+"+#headDY")
+            if bname.startswith("ear"):
+                # Reserve the clock drag region even when the ears move behind it.
+                btn.set("y","(#view_height-572)/2+199+max(0,#headDY)")
+                btn.set("h","193+min(0,#headDY)")
+                btn.set("w",f"min({btn.get('w')},904-({btn.get('x')}))")
+            elif bname=="cheekButton":
+                btn.set("w","min(423,446-#headDX)")
+                btn.set("h","180-max(0,#headDY)")
+                btn.find(".//VariableCommand[@name='side']").set("expression","not(lt(#touch_begin_x,669+#headDX))")
         trigs = btn.find("Triggers")
         if trigs is None:
             continue
@@ -307,8 +326,10 @@ def inject_avatar_physics(root):
     var("pout","#actEnv3d*#isPout3d*0.68*(1-#joy)")
     var("curious","#actEnv3d*#isCur3d*(1-#joy)")
     var("roll3d","(0-0.075*#yaw3d+0.036*#s3d*#joy-0.052*#curious-0.055*#actEnv3d*(#isWinkL3d-#isWinkR3d))*#air")
-    var("posX3d","0.07*#yaw3d+#pullX3d*0.10")
-    var("posY3d","#pullY3d*0.10")
+    var("posX3d","#headDX/68+0.07*#yaw3d+#pullX3d*0.10")
+    # The projected Y axis points up. Reserve chin clearance at maximum pitch.
+    var("headShiftY","min(#headDY,max(0,19-56*max(0,#pitch3d+0.045*#happy)))")
+    var("posY3d","#pullY3d*0.10-#headShiftY/68")
     for k,angle in zip("xyz",("#pitch3d+0.045*#happy","#yaw3d","#roll3d")):
         var("sn"+k,f"sin({angle})")
         var("cs"+k,f"cos({angle})")
@@ -410,6 +431,10 @@ def patch_2d_and_attach_gl(root):
         elif "fox_" in src_exp or "shadow_" in src_exp:
             root.remove(node)
             removed_portrait += 1
+        elif src == "dream.png":
+            # Preserve AOD clock centering and the existing burn-in drift.
+            for axis in "xy":
+                node.set(axis,node.get(axis)+"+#headD"+axis.upper()+"*0.45")
         elif src == "night.png":
             node.attrib["alpha"] = "255*#dim"
             found_night = True
@@ -604,6 +629,9 @@ def build(preview_light=None, preview_dark=None):
         '<?xml version="1.0" encoding="utf-8"?>\n'
         '<WidgetConfig version="1">\n'
         '  <SeekBar name="cfgRing" displayTitle="镜头圈间距 (0近 2标准 4远)" default="2" from="0" to="4" />\n'
+        '  <SeekBar name="cfgHeadX" displayTitle="头部左右位置 (12居中)" default="12" from="0" to="24" />\n'
+        '  <SeekBar name="cfgHeadY" displayTitle="头部上下位置 (10原位)" default="10" from="0" to="14" />\n'
+        '  <OnOff name="cfgReverse" displayTitle="反向陀螺仪" default="1" />\n'
         '  <SeekBar name="cfgGyro" displayTitle="陀螺仪灵敏度 (0低 1中 2高 3关)" default="1" from="0" to="3" />\n'
         '  <OnOff name="cfgAutoCal" displayTitle="唤醒校准与停稳自动回正" default="1" />\n'
         '  <OnOff name="cfgInk" displayTitle="描线轮廓" default="1" />\n'

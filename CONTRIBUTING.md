@@ -9,8 +9,8 @@
 
 ## 提交前验证
 
-以下命令从仓库根目录运行，要求 JDK 17、Android SDK 37（SDK 包名
-`platforms;android-37.0`）、Python 3 和 Node.js，与当前 4.0 开发入口一致：
+以下命令从仓库根目录运行，要求 JDK 21 或更高版本、Android SDK 37.2（SDK 包名
+`platforms;android-37.2`）、Python 3 和 Node.js，与当前 4.0 开发入口一致：
 
 ```bash
 ./gradlew :core:testDebugUnitTest :app:testDebugUnitTest
@@ -36,10 +36,10 @@ py -3 tools/audit_reareye_similarity.py --reareye C:\path\to\REAREye
 
 ## Hook 与设备取证
 
-当前 Hook 宿主和 LSPosed 作用域为主题壁纸 **`com.android.thememanager`**。
+当前 LSPosed 作用域为主题壁纸 **`com.android.thememanager`** 和背屏中心 **`com.xiaomi.subscreencenter`**。
 兼容改动需记录设备型号、HyperOS/Android 版本、主题壁纸 versionName/versionCode、
 OuterView 提交或版本、LSPosed 版本和作用域，以及经过脱敏的运行证据。
-若问题涉及背屏服务，再补充 `com.xiaomi.subscreencenter` 版本；它不是当前 Hook 宿主。
+若问题涉及背屏服务，再补充 `com.xiaomi.subscreencenter` 版本。
 当前实现仅支持主用户 0，第二空间应记录为不支持。
 
 可用以下日志入口，结合必要的 LSPosed 日志取证：
@@ -54,7 +54,7 @@ adb logcat -s OuterView-AiApp ThemeFileUtils SubScreenCenter_Service
 背屏渲染、触摸、存储和休眠恢复需单独实机验证。超时或 `pending=true` 后先刷新
 核对实际状态，不立即重复导入；原生调用失败不能当作已自动回滚。
 
-当前 README 仅记录 Xiaomi 17 Pro 管理入口获用户确认；恢复功能尚未完成真机验收。
+小米 17 Pro 已验证管理入口、应用卡导入和壁纸预览。恢复功能仍需单独验证。
 示例的本地验证不能代替实机结果；Credex 示例的原生渲染、读取按钮和 Provider 通知仍待实测。
 
 ## 历史边界

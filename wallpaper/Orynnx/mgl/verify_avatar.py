@@ -30,6 +30,31 @@ def check():
         for _ in range(n):sim.tick(17)
     advance(20)
 
+    assert v["cfgReverse"]==1 and v["headDX"]==v["headDY"]==0
+    for hx in (0,12,24):
+        for hy in (0,10,14):
+            v.update(cfgHeadX=hx,cfgHeadY=hy)
+            advance(32)
+            dx,dy=(hx-12)*4,(hy-10)*4
+            assert abs(v["posX3d"]*68-dx)<.01 and abs(v["posY3d"]*68+dy)<.01
+            for x,y,name in ((525,286,"earLeft"),(780,286,"earRight"),(669,313,"pet"),
+                             (660,472,"cheek"),(678,472,"cheek")):
+                sim.touch("down",x+dx,y+dy)
+                assert sim.pressed.get("name")==name+"Button"
+                if name=="cheek":assert v["side"]==int(x>=669)
+                sim.touch("cancel",x+dx,y+dy)
+    v.update(cfgHeadX=12,cfgHeadY=10)
+    advance(40)
+    v.update(ovGravityX=3,ovGravityZ=2)
+    advance(20)
+    assert max(v[k] for k in ("yaw3d","pitch3d","gazeX","gazeY","gravX","gravY"))<0
+    v.update(cfgReverse=0)
+    advance(20)
+    assert min(v[k] for k in ("yaw3d","pitch3d","gazeX","gazeY","gravX","gravY"))>0
+    v.update(ovGravityX=0,ovGravityZ=0)
+    sim.switch("init")
+    advance(36)
+    print("position, hit regions and both directions OK")
     # Ring centre, protection clearance, and maximum stroke extent.
     for mode in range(5):
         v["cfgRing"]=mode

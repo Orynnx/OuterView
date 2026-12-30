@@ -17,8 +17,8 @@ android {
         applicationId = "org.orynnx.outerview"
         minSdk = 36
         targetSdk = 36
-        versionCode = 14
-        versionName = "4.0.0-dev"
+        versionCode = 15
+        versionName = "4.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -29,6 +29,7 @@ android {
     }
 
     buildTypes {
+        debug { versionNameSuffix = "-dev" }
         release {
             // Release artifacts must use the shrinker and resource optimization;
             // the debug variant is reserved for local/device iteration.

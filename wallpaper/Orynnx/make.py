@@ -56,7 +56,9 @@ def make_root(*, adjustable_rings=False):
     # sky, keeping the light inside the strokes registered to the backdrop.
     layer('sky_motion',f'{0-PAD_X}+#backDX',f'{0-PAD_Y}+#backDY',
           f'{904+2*PAD_X}',f'{572+2*PAD_Y}',alpha='255*(1-#dim)')
-    var('digitW',f'{WIDTH}-{WIDTH-AOD_WIDTH}*#move')
+    # Keep the centered clock clear of the charger and a three-digit percentage.
+    night_width = 70 if adjustable_rings else AOD_WIDTH
+    var('digitW',f'{WIDTH}-{WIDTH-night_width}*#move')
     var('clockX',f'{CENTER_X}-{CENTER_X-452}*#move')
     var('clockY',f'{CENTER_Y}+{286-CENTER_Y}*#drop')
     var('digitH',f'#digitW*{HEIGHT/WIDTH}')

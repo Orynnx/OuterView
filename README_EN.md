@@ -2,14 +2,14 @@
 
 OuterView is an Xposed module for the rear displays of the Xiaomi 17 Pro, 17 Pro Max, 18 Pro and 18 Pro Max. It manages local MAML apps, assistant cards and wallpapers. The installer lists the capabilities it detects before you choose whether to install a package.
 
-**4.0.0-dev** uses a shared MIUIX home screen for the launcher, LSPosed and rear-display settings. Long-press the launcher icon to open a manager directly. Assistant and wallpaper management require the LSPosed scope `com.xiaomi.subscreencenter`. AI apps require a compatible Themes host.
+**4.0.0** uses a shared MIUIX home screen for the launcher, LSPosed and rear-display settings. Long-press the launcher icon to open a manager directly. Assistant and wallpaper management require the LSPosed scope `com.xiaomi.subscreencenter`. AI apps require a compatible Themes host.
 
-[Previous release 3.0](https://github.com/Orynnx/OuterView/releases/download/v3.0.0/OuterView-3.0.0.apk) · [Download Credex rear app](https://github.com/Orynnx/OuterView/releases/download/v3.0.0/Credex-account-1.1.0.zip)
+[Download OuterView 4.0.0 APK](https://github.com/Orynnx/OuterView/releases/download/v4.0.0/OuterView-4.0.0.apk) · [Previous release 3.0](https://github.com/Orynnx/OuterView/releases/download/v3.0.0/OuterView-3.0.0.apk) · [Download Credex rear app](https://github.com/Orynnx/OuterView/releases/download/v3.0.0/Credex-account-1.1.0.zip)
 
 ## Use
 
 1. Install the APK and enable OuterView in LSPosed.
-2. Select **Themes, `com.android.thememanager`**, as the module scope, then restart the Themes app.
+2. Enable **Themes** (`com.android.thememanager`) and **Rear Screen Center** (`com.xiaomi.subscreencenter`) in LSPosed, then restart both hosts.
 3. In rear-display settings, tap **OuterView** in the app-card group, select **智能应用**, then choose a trusted ZIP/MRC package.
 4. Review the preview, choose a name, and confirm import. For an app marked "Not registered on the rear display", confirm "Restore display" to restore its registration using the original ID and resources. You can also confirm removal or open the system intelligent-app manager.
 
@@ -17,7 +17,7 @@ OuterView is an Xposed module for the rear displays of the Xiaomi 17 Pro, 17 Pro
 
 Both native AI apps and locally imported apps use the native management flow. Removing an app without a rear-display registration deletes its system management record and preserves its resource files. JavaScript runs in the rear-display host; package validation is not a sandbox or proof of device compatibility.
 
-Version 3.0 removes the former Assistant and wallpaper managers and their Host APIs. **Existing legacy cards and wallpapers are neither automatically deleted nor migrated.**
+Version 4.0 restores the Assistant and wallpaper managers and their Host APIs. **Existing legacy cards and wallpapers are neither automatically deleted nor migrated.**
 
 ## Credex rear app and updates
 
@@ -25,7 +25,7 @@ The original [Credex account dashboard](demo/credex-account/README.md) follows t
 
 ![Credex preview with demonstration data](demo/credex-account/preview.png)
 
-OuterView checks this repository's latest stable GitHub Release in the background at startup. When a newer version is available, the home screen shows it next to About & Updates. Open About to retry a check, download the APK and verify it before installation. Local `-dev` builds can upgrade to the matching stable version. Release APKs use `OuterView-X.Y.Z.apk` and the existing signing identity. Previously distributed 3.0.0-dev APKs need a manual upgrade to this fixed version. Rear app packages do not update automatically; import the new package when available.
+OuterView checks this repository's latest stable GitHub Release in the background at startup. When a newer version is available, the home screen shows it next to About & Updates. Open About to retry a check, download the APK and verify it before installation. Local `-dev` builds can upgrade to the matching stable version. Release APKs use `OuterView-X.Y.Z.apk` and the existing signing identity. Previously distributed 3.0.0-dev APKs require a manual upgrade. Rear app packages do not update automatically; import the new package when available.
 
 ## Build
 

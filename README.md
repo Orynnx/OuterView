@@ -4,7 +4,7 @@
 
 # OuterView
 
-**4.0.0-dev** 是面向小米 17 Pro、17 Pro Max、18 Pro 和 18 Pro Max 背屏的 Xposed 模块。首页显示框架激活信号与两个宿主的连接状态。点击状态卡查看作用域及分项检测结果。宿主未响应时，先打开对应系统应用，再返回检测。
+**4.0.0** 是面向小米 17 Pro、17 Pro Max、18 Pro 和 18 Pro Max 背屏的 Xposed 模块。首页显示框架激活信号与两个宿主的连接状态。点击状态卡查看作用域及分项检测结果。宿主未响应时，先打开对应系统应用，再返回检测。
 
 桌面图标、LSPosed 模块设置和系统背屏设置的 OuterView 入口共用首页。长按桌面图标可直接进入智能应用、助手卡片或背屏壁纸。
 
@@ -15,9 +15,9 @@
 | 智能应用 | LSPosed 勾选主题壁纸 `com.android.thememanager` |
 | 助手卡片、壁纸 | LSPosed 勾选小米背屏中心 `com.xiaomi.subscreencenter` |
 
-修改作用域后重启对应宿主。助手卡片可试用 [Hello Card](demo/hello-card/hello-card.zip)。三类资源分别管理，无需转换旧包。宿主兼容性取决于 HyperOS 和对应应用版本。开发包使用本机调试签名，无法覆盖异签名的正式包，请保留原应用数据。
+修改作用域后重启对应宿主。助手卡片可试用 [Hello Card](demo/hello-card/hello-card.zip)。三类资源分别管理，无需转换旧包。宿主兼容性取决于 HyperOS 和对应应用版本。4.0.0 正式包沿用 3.0.0 的签名证书。其他签名的安装包无法直接覆盖，请保留原应用数据。
 
-[历史正式版 3.0 APK](https://github.com/Orynnx/OuterView/releases/download/v3.0.0/OuterView-3.0.0.apk) · [下载 Credex 背屏应用](https://github.com/Orynnx/OuterView/releases/download/v3.0.0/Credex-account-1.1.0.zip) · [English](README_EN.md)
+[下载 OuterView 4.0.0 APK](https://github.com/Orynnx/OuterView/releases/download/v4.0.0/OuterView-4.0.0.apk) · [历史正式版 3.0 APK](https://github.com/Orynnx/OuterView/releases/download/v3.0.0/OuterView-3.0.0.apk) · [下载 Credex 背屏应用](https://github.com/Orynnx/OuterView/releases/download/v3.0.0/Credex-account-1.1.0.zip) · [English](README_EN.md)
 
 ## 智能应用
 
@@ -32,7 +32,7 @@
 
 ## Credex 背屏应用
 
-在 Credex「设置 → 背屏配置」选择 Assistant 展示源，导入本次 Release 的 `Credex-account-1.1.0.zip`。
+在 Credex「设置 → 背屏配置」选择 Assistant 展示源，导入 3.0.0 Release 的 `Credex-account-1.1.0.zip`。
 
 - Codex 显示 5 小时与每周额度，支持已用／剩余切换及窗口详情。
 - 其他服务显示自己的余额或额度、状态和完整分页详情，保留 Credex 的数值含义。

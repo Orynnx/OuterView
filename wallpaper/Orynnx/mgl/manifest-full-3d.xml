@@ -48,7 +48,13 @@
   <Var name="gravOn" expression="lt(0.04,abs(#ovGravityX)+abs(#ovGravityY)+abs(#ovGravityZ))" />
   <Var name="cfgGyro" expression="1" const="true" />
   <Var name="cfgAutoCal" expression="1" const="true" />
+  <Var name="cfgReverse" expression="1" const="true" />
+  <Var name="cfgHeadX" expression="12" const="true" />
+  <Var name="cfgHeadY" expression="10" const="true" />
   <Var name="cfgGyroGain" expression="ifelse(eq(#cfgGyro,0),0.55,eq(#cfgGyro,1),1,eq(#cfgGyro,2),1.45,0)" />
+  <Var name="headDX" expression="4*(max(0,min(24,#cfgHeadX))-12)" />
+  <Var name="headDY" expression="4*(max(0,min(14,#cfgHeadY))-10)" />
+  <Var name="gyroSign" expression="ifelse(#cfgReverse,0-1,1)" />
   <Var name="trackingOn" expression="#gravOn*not(#aod)*not(eq(#cfgGyro,3))" />
   <Var name="newPose" expression="not(#lastTracking)*#trackingOn" />
   <Var name="lastTracking" expression="#trackingOn" />
@@ -68,8 +74,8 @@
   <Var name="deltaX" expression="#smoothX-#baseX" />
   <Var name="baseZ" expression="#cfgAutoCal*(#baseZ+(#smoothZ-#baseZ)*#centerK)" />
   <Var name="deltaZ" expression="#smoothZ-#baseZ" />
-  <Var name="gravX" expression="#trackingOn*max(0-1,min(1,(max(0,#deltaX-0.006)+min(0,#deltaX+0.006))*#cfgGyroGain))" />
-  <Var name="gravY" expression="#trackingOn*max(0-1,min(1,(max(0,#deltaZ-0.006)+min(0,#deltaZ+0.006))*#cfgGyroGain))" />
+  <Var name="gravX" expression="#gyroSign*#trackingOn*max(0-1,min(1,(max(0,#deltaX-0.006)+min(0,#deltaX+0.006))*#cfgGyroGain))" />
+  <Var name="gravY" expression="#gyroSign*#trackingOn*max(0-1,min(1,(max(0,#deltaZ-0.006)+min(0,#deltaZ+0.006))*#cfgGyroGain))" />
   <Var name="direction" expression="#aod">
     <Trigger>
       <VariableCommand name="origin" expression="#progress" />
@@ -226,7 +232,7 @@
     </Trigger>
   </ExternalCommands>
   <Image x="0" y="(#view_height-572)/2+(0)" w="904" h="572" src="night.png" alpha="255*#dim" />
-  <Var name="digitW" expression="120-44*#move" />
+  <Var name="digitW" expression="120-50*#move" />
   <Var name="clockX" expression="582-130*#move" />
   <Var name="clockY" expression="148+138*#drop" />
   <Var name="digitH" expression="#digitW*1.5" />
@@ -276,7 +282,7 @@
   <Image x="#clockX+0.25*#digitW+#glassDX" y="(#view_height-572)/2+(#clockY-#digitH/2+#glassDY)" w="#digitW" h="#digitH" srcExp="'m'+int(#minute/10)+'.png'" alpha="255*#fade" />
   <Image x="#clockX+1.25*#digitW+#glassDX" y="(#view_height-572)/2+(#clockY-#digitH/2+#glassDY)" w="#digitW" h="#digitH" srcExp="'m'+int(#minute%10)+'.png'" alpha="255*#fade" />
   <Image x="#clockX-#digitW/4+#glassDX" y="(#view_height-572)/2+(#clockY-#digitH/2+#glassDY)" w="#digitW/2" h="#digitH" src="colon.png" alpha="255*#fade" />
-  <Image x="#portraitX" y="(#view_height-572)/2+(#portraitY)" w="#portraitSize" h="#portraitSize" src="dream.png" alpha="255*(#trace)" />
+  <Image x="#portraitX+#headDX*0.45" y="(#view_height-572)/2+(#portraitY)+#headDY*0.45" w="#portraitSize" h="#portraitSize" src="dream.png" alpha="255*(#trace)" />
   <Var name="cfgRing" expression="2" const="true" />
   <Var name="level" expression="min(100,max(0,int(#battery_level)))" />
   <Var name="batterySweep" expression="84*#level/100" />
@@ -352,7 +358,7 @@
       </Trigger>
     </Triggers>
   </Button>
-  <Button name="earLeftButton" x="475" y="(#view_height-572)/2+199" w="115" h="193" interceptTouch="true" visibility="not(#aod)*eq(#progress,0)">
+  <Button name="earLeftButton" x="475+#headDX" y="(#view_height-572)/2+199+max(0,#headDY)" w="min(115,904-(475+#headDX))" h="193+min(0,#headDY)" interceptTouch="true" visibility="not(#aod)*eq(#progress,0)">
     <Triggers>
       <Trigger action="down">
         <VariableCommand name="liveAt" expression="#touch_begin_time" />
@@ -374,7 +380,7 @@
       </Trigger>
     </Triggers>
   </Button>
-  <Button name="earRightButton" x="741" y="(#view_height-572)/2+199" w="122" h="193" interceptTouch="true" visibility="not(#aod)*eq(#progress,0)">
+  <Button name="earRightButton" x="741+#headDX" y="(#view_height-572)/2+199+max(0,#headDY)" w="min(122,904-(741+#headDX))" h="193+min(0,#headDY)" interceptTouch="true" visibility="not(#aod)*eq(#progress,0)">
     <Triggers>
       <Trigger action="down">
         <VariableCommand name="liveAt" expression="#touch_begin_time" />
@@ -396,7 +402,7 @@
       </Trigger>
     </Triggers>
   </Button>
-  <Button name="petButton" x="590" y="(#view_height-572)/2+240" w="151" h="152" interceptTouch="true" visibility="not(#aod)*eq(#progress,0)">
+  <Button name="petButton" x="590+#headDX" y="(#view_height-572)/2+240+#headDY" w="151" h="152" interceptTouch="true" visibility="not(#aod)*eq(#progress,0)">
     <Triggers>
       <Trigger action="down">
         <VariableCommand name="liveAt" expression="#touch_begin_time" />
@@ -418,7 +424,7 @@
       </Trigger>
     </Triggers>
   </Button>
-  <Button name="cheekButton" x="458" y="(#view_height-572)/2+392" w="423" h="180" interceptTouch="true" visibility="not(#aod)*eq(#progress,0)">
+  <Button name="cheekButton" x="458+#headDX" y="(#view_height-572)/2+392+#headDY" w="min(423,446-#headDX)" h="180-max(0,#headDY)" interceptTouch="true" visibility="not(#aod)*eq(#progress,0)">
     <Triggers>
       <Trigger action="down">
         <VariableCommand name="pet" expression="0" />
@@ -428,7 +434,7 @@
         <VariableCommand name="stamp" expression="0" />
         <VariableCommand name="liveAt" expression="#touch_begin_time" />
         <VariableCommand name="liveX" expression="#touch_x" />
-        <VariableCommand name="side" expression="not(lt(#touch_begin_x,669))" />
+        <VariableCommand name="side" expression="not(lt(#touch_begin_x,669+#headDX))" />
         <VariableCommand name="pressedAt" expression="#touch_begin_time" />
         <VariableCommand name="grab" expression="1" />
         <FrameRateCommand rate="60" />
@@ -555,8 +561,9 @@
   <Var name="pout" expression="#actEnv3d*#isPout3d*0.68*(1-#joy)" />
   <Var name="curious" expression="#actEnv3d*#isCur3d*(1-#joy)" />
   <Var name="roll3d" expression="(0-0.075*#yaw3d+0.036*#s3d*#joy-0.052*#curious-0.055*#actEnv3d*(#isWinkL3d-#isWinkR3d))*#air" />
-  <Var name="posX3d" expression="0.07*#yaw3d+#pullX3d*0.10" />
-  <Var name="posY3d" expression="#pullY3d*0.10" />
+  <Var name="posX3d" expression="#headDX/68+0.07*#yaw3d+#pullX3d*0.10" />
+  <Var name="headShiftY" expression="min(#headDY,max(0,19-56*max(0,#pitch3d+0.045*#happy)))" />
+  <Var name="posY3d" expression="#pullY3d*0.10-#headShiftY/68" />
   <Var name="snx" expression="sin(#pitch3d+0.045*#happy)" />
   <Var name="csx" expression="cos(#pitch3d+0.045*#happy)" />
   <Var name="sny" expression="sin(#yaw3d)" />

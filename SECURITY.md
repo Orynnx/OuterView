@@ -4,7 +4,7 @@
 
 ## 信任边界
 
-OuterView 的 Hook 运行在主题壁纸 `com.android.thememanager` 进程中。导入的 JsCanvas JavaScript 将由系统背屏运行环境执行。静态扫描与 ZIP 校验不能证明任意脚本安全，也不构成通用 JavaScript 沙箱；只导入自己编写或来源可信的应用包。
+OuterView 的 Hook 运行在主题壁纸 `com.android.thememanager` 和背屏中心 `com.xiaomi.subscreencenter` 进程中。导入的 JsCanvas JavaScript 将由系统背屏运行环境执行。静态扫描与 ZIP 校验不能证明任意脚本安全，也不构成通用 JavaScript 沙箱；只导入自己编写或来源可信的应用包。
 
 当前原生接入仅支持主用户 0，第二空间在兼容性检查时拒绝。Root、LSPosed、主题宿主及系统背屏运行环境属于本流程的可信前提；签名 IPC 和包结构检查不能隔离已经控制这些组件的代码。
 
