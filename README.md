@@ -1,74 +1,105 @@
 <p align="center">
-  <img src="branding/outerview-icon.png" width="128" alt="OuterView icon" />
+  <img src="branding/outerview-icon.png" width="80" alt="OuterView 图标">
 </p>
 
-# OuterView
+<h1 align="center">OuterView</h1>
 
-**4.0.0** 是面向小米 17 Pro、17 Pro Max、18 Pro 和 18 Pro Max 背屏的 Xposed 模块。首页显示框架激活信号与两个宿主的连接状态。点击状态卡查看作用域及分项检测结果。宿主未响应时，先打开对应系统应用，再返回检测。
+<p align="center">给小米背屏安装本地智能应用、助手卡片和壁纸的 Xposed 模块。</p>
 
-桌面图标、LSPosed 模块设置和系统背屏设置的 OuterView 入口共用首页。长按桌面图标可直接进入智能应用、助手卡片或背屏壁纸。
+<p align="center">
+  <a href="https://github.com/Orynnx/OuterView/releases/download/v4.0.0/OuterView-4.0.0.apk"><strong>下载 4.0.0 APK · 5.24 MB</strong></a>
+  &nbsp;·&nbsp; <a href="#安装">安装</a>
+  &nbsp;·&nbsp; <a href="#示例包">示例包</a>
+  &nbsp;·&nbsp; <a href="https://github.com/Orynnx/OuterView/releases/tag/v4.0.0">发布说明</a>
+  &nbsp;·&nbsp; <a href="README_EN.md">English</a>
+</p>
 
-需要 Android 16 或更高版本。
+**小米 17 Pro / Pro Max、18 Pro / Pro Max** · Android 16 及以上 · Root + LSPosed
 
-| 功能 | 所需环境 |
-|---|---|
-| 智能应用 | LSPosed 勾选主题壁纸 `com.android.thememanager` |
-| 助手卡片、壁纸 | LSPosed 勾选小米背屏中心 `com.xiaomi.subscreencenter` |
+选中本地文件，确认安装。智能应用会出现在小米的「我的应用卡」里，壁纸可以直接在「妙享背屏」里预览、调整和应用。
 
-修改作用域后重启对应宿主。助手卡片可试用 [Hello Card](demo/hello-card/hello-card.zip)。三类资源分别管理，无需转换旧包。宿主兼容性取决于 HyperOS 和对应应用版本。4.0.0 正式包沿用 3.0.0 的签名证书。其他签名的安装包无法直接覆盖，请保留原应用数据。
+<p align="center">
+  <a href="docs/screenshots/my-app-cards.png"><img src="docs/screenshots/my-app-cards.png" width="31%" alt="我的应用卡列表，最后一项为本地导入的智能应用"></a>
+  <a href="docs/screenshots/rear-settings.png"><img src="docs/screenshots/rear-settings.png" width="31%" alt="妙享背屏设置页，显示已应用的本地壁纸"></a>
+  <a href="docs/screenshots/wallpaper-editor.png"><img src="docs/screenshots/wallpaper-editor.png" width="31%" alt="小米原生壁纸编辑页，可调自动眨眼、轮廓和陀螺仪灵敏度"></a>
+</p>
 
-[下载 OuterView 4.0.0 APK](https://github.com/Orynnx/OuterView/releases/download/v4.0.0/OuterView-4.0.0.apk) · [历史正式版 3.0 APK](https://github.com/Orynnx/OuterView/releases/download/v3.0.0/OuterView-3.0.0.apk) · [下载 Credex 背屏应用](https://github.com/Orynnx/OuterView/releases/download/v3.0.0/Credex-account-1.1.0.zip) · [English](README_EN.md)
+<p align="center"><sub>小米 17 Pro 实机截图 · 我的应用卡、妙享背屏、壁纸编辑页</sub></p>
 
-## 智能应用
+## 安装
 
-1. 安装 APK，在 LSPosed 中启用 OuterView，作用域选择 **主题壁纸 `com.android.thememanager`**。
-2. 重启主题壁纸，在系统设置 → 背屏 → 应用卡中点击 **OuterView**，选择「智能应用」。也可以直接从桌面进入。
-3. 选择可信的 ZIP/MRC，在安装页查看应用名称和所需能力，选择「取消」或「安装」。包内声明的能力会列出，实际权限由系统宿主决定。
-4. 对“未在背屏登记”的应用，可确认“恢复显示”以保留原 ID 和资源恢复登记；也可确认移除，或打开“系统智能应用”继续管理。原生应用与本地导入应用均通过系统管理流程处理。
+1. 安装 APK，在手机主用户空间的 LSPosed 中启用 OuterView。
+2. 按需勾选作用域，重启对应系统应用。使用全部功能时勾选两项。
 
-“已在背屏登记”表示持久化登记存在，不等于当前正在背屏上渲染。操作结果未确认或导入失败时，请先刷新列表或到系统智能应用中核对结果，暂勿重复导入；恢复、移除失败后，可从提示框刷新列表，再重新选择应用。
+   | 作用域 | 功能 |
+   | --- | --- |
+   | 主题壁纸 · `com.android.thememanager` | 智能应用 |
+   | 小米背屏中心 · `com.xiaomi.subscreencenter` | 助手卡片、背屏壁纸 |
 
-可从 [Credex 账户速览](demo/credex-account/README.md) 开始学习。支持 `ContentProviderBinder`、数据绑定和原生命令。系统预览和编辑入口取决于资源类型，详见[背屏卡片编辑与预览](docs/REAR_CARD_EDIT_PREVIEW.md)。
+3. 打开 [OuterView 首页](docs/screenshots/outerview-home.png)，点状态卡检查连接。也可以从「设置 → 妙享背屏 → 应用卡 → OuterView」进入。
 
-## Credex 背屏应用
+从 3.0 升级时，使用助手卡片或壁纸需补选「小米背屏中心」。4.0.0 沿用 3.0.0 的签名证书。启动时自动检查 GitHub 更新，下载和安装由你确认。
 
-在 Credex「设置 → 背屏配置」选择 Assistant 展示源，导入 3.0.0 Release 的 `Credex-account-1.1.0.zip`。
+## 导入和管理
 
-- Codex 显示 5 小时与每周额度，支持已用／剩余切换及窗口详情。
-- 其他服务显示自己的余额或额度、状态和完整分页详情，保留 Credex 的数值含义。
-- 左右滑动翻页、长按隐藏数值与详情、点击读取最新展示数据。
+在底栏选择对应入口，点「导入」，从系统文件选择器打开资源包。首次安装智能应用或助手卡片时，可以改名，查看 OuterView 从包里识别出的权限与功能，再决定是否安装。
 
-卡片读取和交互本身无需 Root；通过当前 OuterView 导入系统宿主仍需 LSPosed。卡片不自动更新，新版需要重新导入。
+- **应用 · ZIP / MRC** — 在「我的应用卡」里点开预览。如果应用还在 OuterView 里，却从系统列表中消失了，点「恢复显示」。
+- **卡片 · MAML ZIP** — 在 OuterView 里打开「显示到背屏」即可启用。关闭后保留模板，此时可在卡片菜单里改「参数设置」。
+- **壁纸 · MRC / ZIP** — 在 OuterView 里重命名、应用或删除。支持编辑的壁纸可以在小米的预览页调节选项，例如自动眨眼或陀螺仪灵敏度，调好后点「应用」。
 
-![Credex 账户速览演示数据](demo/credex-account/preview.png)
+只导入可信来源的资源包。安装页列出检测到的声明，实际访问范围取决于系统宿主的权限。
 
-## 应用更新
+<details>
+<summary>智能应用编辑与兼容性</summary>
 
-启动 OuterView 时会在后台检查本仓库最新的 GitHub 正式版。发现新版后，首页「关于与更新」会显示版本号。进入「关于」可以重新检查、下载和验证安装包，再打开系统安装器。本地 `-dev` 版本可以识别同版本号的正式版，发布附件使用 `OuterView-X.Y.Z.apk`，升级保持相同签名。
+4.0.0 为 OuterView 导入的智能应用提供详情页编辑功能。包内的 `var_config.xml` 需要声明受支持的控件，例如文字、开关或滑块。编辑区和「保存配置」按钮取决于卡片内容和主题壁纸版本。
 
-4.0 重新接入 2.4.1 的助手和壁纸接口，保留 3.0 的智能应用流程。参见[版本演变](docs/VERSIONS.md)。
+小米 17 Pro 上已用 4.0 开发版验证导入、系统预览、壁纸应用和更新检查。智能应用修改后保存、重新打开及背屏生效的完整流程仍待正式版真机验证。
 
-## 构建
+| 组件 | 实测版本 |
+| --- | --- |
+| HyperOS / Android | `OS4.0.10.0.XBLCNXM` / Android 17 |
+| 主题壁纸 | `11.6.2.2` |
+| 背屏中心 | `RELEASE-1.0.2612101509` |
 
-使用 JDK 21 或更高版本和 Android SDK 37.2 构建。
+其他机型和系统版本的兼容性取决于宿主接口。
+
+</details>
+
+## 示例包
+
+| 示例 | 导入入口 | 说明 |
+| --- | --- | --- |
+| [Hello Card](demo/hello-card/hello-card.zip) | 卡片 | 最小的 MAML 助手模板。[源码](demo/hello-card/) |
+| [Credex 账户速览](https://github.com/Orynnx/OuterView/releases/download/v3.0.0/Credex-account-1.1.0.zip) | 应用 | 查看余额和额度，长按隐藏数值。[设置方法](demo/credex-account/README.md) |
+| [StarNap 3D](wallpaper/Orynnx/Orynnx-StarNap-3D.mrc) | 壁纸 | 可调节位置和重力跟随的动态壁纸。[源码和配置](wallpaper/Orynnx/mgl/README.md) |
+
+Credex 需要先在「设置 → 背屏配置」里选好 Assistant 数据源。卡片和壁纸独立于 APK 更新，新版资源包需要重新导入。
+
+## 开发
+
+从 [轻触计数器](demo/tap-counter/) 开始。把 `manifest.xml` 和素材打进 ZIP，导入后就能在系统里预览。要让用户改文字或切换开关，可以在包里加入 `var_config.xml`。
+
+[应用包格式](docs/CARD_DEVELOPMENT.md) · [系统编辑与预览](docs/REAR_CARD_EDIT_PREVIEW.md) · [Core API](docs/DEVELOPMENT.md) · [架构](docs/ARCHITECTURE.md)
+
+<details>
+<summary>从源码构建</summary>
+
+使用 JDK 21 或更高版本和 Android SDK 37.2。
 
 ```bash
-./gradlew :core:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug
-python3 demo/tap-counter/build_example.py
+./gradlew :core:test :app:test :app:assembleDebug
+python3 demo/hello-card/build_card.py --check
 node --test demo/credex-account/test.js
 ```
 
-Windows 使用 `.\gradlew.bat` 和 `py -3`。Debug APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。`assembleRelease` 生成经过 R8 和资源压缩的未签名 APK，需要用既有签名密钥签名后发布。
+Windows 使用 `.\gradlew.bat` 和 `py -3`。调试包位于 `app/build/outputs/apk/debug/app-debug.apk`。运行 `:app:assembleRelease` 可生成经过 R8 和资源压缩的未签名 APK。
 
-管理入口已在 Xiaomi 17 Pro 获用户确认；Credex 卡片完成逻辑、浏览器和包解析验证，原生运行待实测。构建和单元测试不能代替对应系统版本的设备验证。
+</details>
 
-## 文档
+---
 
-- [应用包与示例开发](docs/CARD_DEVELOPMENT.md)
-- [Core API 与构建](docs/DEVELOPMENT.md)
-- [原生接入架构](docs/ARCHITECTURE.md)
-- [安全边界](SECURITY.md) · [变更记录](CHANGELOG.md)
+[更新记录](CHANGELOG.md) · [版本演变](docs/VERSIONS.md) · [安全策略](SECURITY.md) · [GNU GPL v3.0](LICENSE) · [第三方声明](LICENSES/NOTICE.md) · [许可证历史](docs/LICENSE_TRANSITION.md)
 
-源码按 [GNU GPL v3.0](LICENSE) 分发；历史许可证转换说明见 [LICENSE_TRANSITION.md](docs/LICENSE_TRANSITION.md)，第三方通知见 [LICENSES/NOTICE.md](LICENSES/NOTICE.md)。
-
-OuterView 是独立社区项目，与小米公司无隶属或背书关系。小米、HyperOS、MAML 等相关权利归各自权利人所有。
+<sub>OuterView 是独立社区项目，与小米公司无隶属或背书关系。</sub>
