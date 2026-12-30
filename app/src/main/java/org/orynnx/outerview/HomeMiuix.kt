@@ -68,7 +68,8 @@ internal fun HomePagerMiuix(
     checking: Boolean,
     onRefresh: () -> Unit,
     onStatusClick: () -> Unit,
-    open: (Page) -> Unit,
+    latestVersion: String?,
+    openAbout: () -> Unit,
     overlays: @Composable () -> Unit,
 ) {
     val scrollBehavior = MiuixScrollBehavior()
@@ -106,7 +107,7 @@ internal fun HomePagerMiuix(
                             StatusCard(state, onStatusClick)
                         }
                         DeviceInfo(state?.marketName ?: Build.MODEL)
-                        SupportLinks(open, Modifier.fillMaxWidth())
+                        SupportLinks(latestVersion, openAbout, Modifier.fillMaxWidth())
                         Spacer(Modifier.height(4.dp))
                     }
                 }
@@ -250,28 +251,29 @@ private fun StatusCard(state: ModuleState?, onClick: () -> Unit) {
 
 @Composable
 private fun SupportLinks(
-    open: (Page) -> Unit,
+    latestVersion: String?,
+    openAbout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Card(modifier = modifier) {
-        Entry("关于与更新", MiuixIcons.Symbol.Info.toImageVector(weight = SymbolWeights.Medium)) { open(Page.ABOUT) }
+        ArrowPreference(
+            title = "关于与更新",
+            endActions = {
+                if (latestVersion != null) {
+                    Text("新版 $latestVersion", color = colorScheme.primary, style = MiuixTheme.textStyles.body2)
+                }
+            },
+            startAction = {
+                Icon(
+                    imageVector = MiuixIcons.Symbol.Info.toImageVector(weight = SymbolWeights.Medium),
+                    contentDescription = null,
+                    modifier = Modifier.padding(end = 6.dp),
+                    tint = colorScheme.onBackground,
+                )
+            },
+            onClick = openAbout,
+        )
     }
-}
-
-@Composable
-private fun Entry(title: String, icon: ImageVector, onClick: () -> Unit) {
-    ArrowPreference(
-        title = title,
-        startAction = {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.padding(end = 6.dp),
-                tint = colorScheme.onBackground,
-            )
-        },
-        onClick = onClick,
-    )
 }
 
 @Composable

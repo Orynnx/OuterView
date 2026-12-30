@@ -2,12 +2,10 @@ package org.orynnx.outerview
 
 import android.content.Context
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
@@ -29,69 +27,122 @@ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.nav.core.*
 import top.yukonga.miuix.kmp.nav.transition.NavSwipeDirection
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.PagerGestureNestedScrollConnection
+import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
+import top.yukonga.miuix.kmp.utils.pagerGestureOverride
+import top.yukonga.miuix.kmp.utils.springAnimateToPage
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 
-internal enum class Page : NavKey { HOME, APPS, CARDS, WALLPAPERS, ABOUT }
+internal enum class Page { HOME, APPS, CARDS, WALLPAPERS }
 
-internal fun initialPages(action: String?): List<Page> = when (action) {
-    "org.orynnx.outerview.APPS" -> listOf(Page.HOME, Page.APPS)
-    "org.orynnx.outerview.CARDS" -> listOf(Page.HOME, Page.CARDS)
-    "org.orynnx.outerview.WALLPAPERS" -> listOf(Page.HOME, Page.WALLPAPERS)
-    else -> listOf(Page.HOME)
+private enum class Route : NavKey { TABS, ABOUT }
+
+private fun initialPage(action: String?) = when (action) {
+    "org.orynnx.outerview.APPS" -> Page.APPS
+    "org.orynnx.outerview.CARDS" -> Page.CARDS
+    "org.orynnx.outerview.WALLPAPERS" -> Page.WALLPAPERS
+    else -> Page.HOME
 }
 
-// MIUIX requires a unique key per live entry. Re-selecting a tab returns to
-// that entry, including its scroll position, without duplicating the route.
-internal fun NavController.openPage(page: Page) {
-    if (page in backStack) popUntil { it == page } else push(page)
-}
-
-private val PageStackSaver = listSaver<NavBackStack, String>(
-    save = { entries -> entries.map { (it as Page).name } },
-    restore = { names -> navBackStackOf(*names.map(Page::valueOf).toTypedArray()) },
+private val routeSaver = listSaver<NavBackStack, String>(
+    save = { entries -> entries.map { (it as Route).name } },
+    restore = { names ->
+        if (Route.ABOUT.name in names) navBackStackOf(Route.TABS, Route.ABOUT)
+        else navBackStackOf(Route.TABS)
+    },
 )
 
 @Composable
 internal fun Home(tick: Int, action: String?) {
-    val pages = rememberSaveable(saver = PageStackSaver) { navBackStackOf(*initialPages(action).toTypedArray()) }
-    val navigator = remember(pages) { NavController(pages) }
-    val current = pages.last() as Page
+    // Tabs share one root. Only a detail page changes the navigation stack.
+    val routes = rememberSaveable(saver = routeSaver) { navBackStackOf(Route.TABS) }
+    val navigator = remember(routes) { NavController(routes) }
+    val updates = remember { AppUpdateCheck() }
+    val notices = remember { SnackbarHostState() }
+    fun openAbout() {
+        if (routes.last() == Route.TABS) navigator.push(Route.ABOUT)
+    }
+
+    LaunchedEffect(Unit) {
+        updates.check()
+        val release = updates.release ?: return@LaunchedEffect
+        if (routes.last() != Route.TABS) return@LaunchedEffect
+        val action = notices.showSnackbar(
+            message = "发现 OuterView ${release.version}",
+            actionLabel = "查看",
+            duration = SnackbarDuration.Long,
+        )
+        if (action == SnackbarResult.ActionPerformed) openAbout()
+    }
+    NavDisplay(
+        navController = navigator,
+        modifier = Modifier.fillMaxSize(),
+        effects = NavDisplayEffects(cornerClipRadius = rememberNavSystemCornerRadius()),
+    ) {
+        entry<Route>(swipeDismiss = NavSwipeDirection.LeftToRight) { route ->
+            when (route) {
+                Route.TABS -> MainTabs(
+                    tick, action, routes.last() == Route.TABS, updates.release?.version, notices, ::openAbout,
+                )
+                Route.ABOUT -> AboutApp(tick, updates)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MainTabs(
+    tick: Int,
+    action: String?,
+    visible: Boolean,
+    latestVersion: String?,
+    notices: SnackbarHostState,
+    openAbout: () -> Unit,
+) {
+    val pager = rememberPagerState(initialPage = initialPage(action).ordinal) { Page.entries.size }
+    val scope = rememberCoroutineScope()
     val backdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
-    val open: (Page) -> Unit = remember(navigator) { navigator::openPage }
+    val fling = PagerDefaults.flingBehavior(pager, snapAnimationSpec = PagerNavigationSpringSpec)
+    var busy by remember { mutableStateOf(false) }
+    val select: (Page) -> Unit = { page ->
+        if (!busy && page.ordinal != pager.targetPage) {
+            scope.launch { pager.springAnimateToPage(page.ordinal) }
+        }
+    }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = { SnackbarHost(notices) },
         bottomBar = {
-            AnimatedVisibility(
-                visible = current != Page.ABOUT,
-                enter = slideInVertically { it } + fadeIn(),
-                exit = slideOutVertically { it } + fadeOut(),
-            ) {
-                BottomBarMiuix(current, open, backdrop)
-            }
+            BottomBarMiuix(Page.entries[pager.targetPage], select, backdrop, visible)
         },
     ) { insets ->
-        // Keep the bar stationary while NavDisplay drives both the old and the
-        // incoming entry, including the part of a back swipe before commit.
-        NavDisplay(
-            navController = navigator,
-            modifier = Modifier.fillMaxSize().layerBackdrop(backdrop),
-            effects = NavDisplayEffects(cornerClipRadius = rememberNavSystemCornerRadius()),
-        ) {
-            entry<Page>(swipeDismiss = NavSwipeDirection.LeftToRight) { page ->
-                val barPadding = if (page == Page.ABOUT) PaddingValues(0.dp) else insets
-                Box(Modifier.fillMaxSize().padding(barPadding).consumeWindowInsets(barPadding)) {
-                    when (page) {
-                        Page.HOME -> Dashboard(tick, open)
-                        Page.APPS -> AiAppManagerApp(tick, onBack = { navigator.pop() })
-                        Page.CARDS -> FunCardManagerApp(page == current, tick)
-                        Page.WALLPAPERS -> RearWallpaperManagerApp(page == current, tick)
-                        Page.ABOUT -> AboutApp(tick)
-                    }
+        HorizontalPager(
+            state = pager,
+            // Keep the four tabs alive so their initial reads run together on launch.
+            // Settling on a new tab only changes which page can handle input.
+            beyondViewportPageCount = Page.entries.lastIndex,
+            modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)
+                .padding(insets).consumeWindowInsets(insets)
+                .pagerGestureOverride(pager, fling, enabled = visible && !busy),
+            userScrollEnabled = false,
+            flingBehavior = fling,
+            pageNestedScrollConnection = PagerGestureNestedScrollConnection,
+            key = { Page.entries[it].name },
+        ) { index ->
+            val active = visible && pager.settledPage == index
+            val onBusy: (Boolean) -> Unit = { if (active) busy = it }
+            when (Page.entries[index]) {
+                Page.HOME -> {
+                    if (active) SideEffect { busy = false }
+                    Dashboard(tick, latestVersion, openAbout)
                 }
+                Page.APPS -> AiAppManagerApp(active, tick, onBusy)
+                Page.CARDS -> FunCardManagerApp(active, tick, onBusy)
+                Page.WALLPAPERS -> RearWallpaperManagerApp(active, tick, onBusy)
             }
         }
     }
@@ -194,23 +245,26 @@ private suspend fun readModule(context: Context) = withContext(Dispatchers.IO) {
 }
 
 @Composable
-private fun Dashboard(tick: Int, open: (Page) -> Unit) {
+private fun Dashboard(tick: Int, latestVersion: String?, openAbout: () -> Unit) {
     val context = LocalContext.current.applicationContext
     var refresh by remember { mutableIntStateOf(0) }
     var state by rememberSaveable { mutableStateOf<ModuleState?>(null) }
     var checking by remember { mutableStateOf(true) }
     var details by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(tick, refresh) {
+        if (tick == 0) return@LaunchedEffect
         checking = true
         state = readModule(context)
         checking = false
+        if (BuildConfig.DEBUG) android.util.Log.d("OuterView-Tabs", "HOME ready")
     }
     HomePagerMiuix(
         state = state,
         checking = checking,
         onRefresh = { if (!checking) refresh++ },
         onStatusClick = { details = true },
-        open = open,
+        latestVersion = latestVersion,
+        openAbout = openAbout,
     ) {
         if (details) {
             OverlayDialog(show = true, title = "模块作用域", onDismissRequest = { details = false }) {

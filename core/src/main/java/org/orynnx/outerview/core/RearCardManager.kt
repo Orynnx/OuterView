@@ -72,7 +72,7 @@ class RearCardManager private constructor(context: Context) : RearCardManagement
             ?.let { pending -> runCatching { discardPendingFile(pending) } }
     }
 
-    override suspend fun importAndInstall(token: String): RearCardActionResult = operationMutex.withLock {
+    override suspend fun importAndInstall(token: String, displayName: String?): RearCardActionResult = operationMutex.withLock {
         val pending = takePendingImport(token)
             ?: return@withLock failure("导入会话已失效，请重新选择 ZIP", "IMPORT_TOKEN_EXPIRED")
         val hashes = FunCardRepository.listSystemTemplates(appContext)
@@ -81,7 +81,10 @@ class RearCardManager private constructor(context: Context) : RearCardManagement
         try {
             runCatching {
                 RearCardWorkflow.importAndInstall(
-                    commit = { FunCardRepository.commitImport(appContext, pending, hashes) },
+                    commit = {
+                        val named = pending.copy(suggestedName = displayName ?: pending.suggestedName)
+                        FunCardRepository.commitImport(appContext, named, hashes)
+                    },
                     install = { FunCardRepository.installCard(appContext, it) },
                 ).toPublic()
             }.getOrElse { failure(it.message ?: "导入安装失败", "IMPORT_INSTALL_FAILED") }

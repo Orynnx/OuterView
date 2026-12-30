@@ -975,7 +975,8 @@ class RearWallpaperHostHook : YukiBaseHooker() {
     private fun resolveDisplayName(record: RearWallpaperRuntimeRecord): String {
         val runtimeName = record.displayName.orEmpty().trim()
         if (runtimeName.isNotBlank() && runtimeName != record.resId) return runtimeName
-        return record.metaPath?.let(::File)?.takeIf(File::isFile)?.let { file ->
+        val directory = ManagedRearWallpaperPaths.managedResourceDirectory(runtimeRoot(), record)
+        return directory?.resolve(ManagedRearWallpaperPaths.MetadataFileName)?.takeIf(File::isFile)?.let { file ->
             runCatching {
                 JSONObject(readTextBounded(file, MAX_METADATA_BYTES, "wallpaper metadata"))
                     .optString("resName")

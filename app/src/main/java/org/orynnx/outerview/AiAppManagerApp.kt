@@ -26,13 +26,12 @@ import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.icon.symbol.Add
-import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-internal fun AiAppManagerApp(resumeTick: Int, onBack: () -> Unit) {
+internal fun AiAppManagerApp(active: Boolean, resumeTick: Int, onBusy: (Boolean) -> Unit) {
     val context = LocalContext.current
     val manager = remember(context.applicationContext) { AiAppManager.create(context.applicationContext) }
     val scope = rememberCoroutineScope()
@@ -82,6 +81,7 @@ internal fun AiAppManagerApp(resumeTick: Int, onBack: () -> Unit) {
                 if (notify) message(loadError!!)
             } finally {
                 refreshing = false
+                if (BuildConfig.DEBUG) android.util.Log.d("OuterView-Tabs", "APPS read complete")
             }
         }
     }
@@ -118,8 +118,11 @@ internal fun AiAppManagerApp(resumeTick: Int, onBack: () -> Unit) {
         }
     }
 
-    LaunchedEffect(resumeTick) { refresh() }
-    BackHandler(enabled = busy != null) { message("正在处理，请稍候") }
+    LaunchedEffect(resumeTick) {
+        if (resumeTick > 0) refresh()
+    }
+    SideEffect { onBusy(busy != null) }
+    BackHandler(enabled = active && busy != null) { message("正在处理，请稍候") }
     // The staged source belongs to this confirmation session, including cancel/back/navigation.
     val token = preview?.token
     DisposableEffect(manager, token) {
@@ -129,14 +132,8 @@ internal fun AiAppManagerApp(resumeTick: Int, onBack: () -> Unit) {
     Scaffold(
         topBar = {
             SmallTopAppBar(
-                navigationIconPadding = 8.dp,
                 actionIconPadding = 8.dp,
                 title = "智能应用",
-                navigationIcon = {
-                    IconButton(onClick = onBack, enabled = busy == null, modifier = Modifier.size(48.dp)) {
-                        Icon(MiuixIcons.Symbol.Back.toImageVector(), contentDescription = "返回")
-                    }
-                },
                 actions = {
                     IconButton(
                         onClick = { scope.launch { refresh(true) } },

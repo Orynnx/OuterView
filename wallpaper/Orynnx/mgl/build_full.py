@@ -4,7 +4,7 @@ Features:
     - Layer 0 (bottom): GLScene (viewType="texture", layerType="bottom") draws
       the exact procedural silk-wave sky backdrop (matching optics.py with
       #backDX/#backDY parallax) followed by the real-time MGL2 3D Orynnx head
-      (all 21 split parts from the official gltfpack GLB, including all 7
+      (21 source parts batched into 14 draws from the official gltfpack GLB, including all 7
       Contour #1E2141 inverted-hull ink outlines, linear->sRGB toon shading,
       independent indexed irises from the original atlas with smooth eyelid blink/smile
       transitions, independent eyebrows, animated ear folds & bangs sway,
@@ -39,14 +39,15 @@ from layout import glass_states  # noqa: E402
 import make as legacy_make  # noqa: E402
 
 
-INK_BODY = (0, 3, 4, 5)          # Ink_outline, Cheek_fan_R/L, Rear_swept_coat
-TOON_BODY = (9, 10, 11, 13, 18)  # Cheek_fan, Rear_coat, Skull, Nose, Lids
+INK_BODY = (0,)          # Ink_outline, Cheek_fan_R/L, Rear_swept_coat
+TOON_BODY = (9,)  # Cheek_fan, Rear_coat, Skull, Nose
 EAR_R, INK_EAR_R = 7, 1          # Screen-left (-X) Pinna_R
 EAR_L, INK_EAR_L = 8, 2          # Screen-right (+X) Pinna_L
 FRINGE, INK_FRINGE = 12, 6       # Bangs
 BROW_R, BROW_L = 16, 17          # 16=+X (screen right), 17=-X (screen left)
 EYE_L, EYE_R = 14, 15            # 14=+X (screen right), 15=-X (screen left)
-ALL_PARTS = (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20)
+MOBILE_PARTS = (0, 1, 2, 6, 7, 8, 9, 12)
+ALL_PARTS = MOBILE_PARTS + (14, 15, 16, 17, 19, 20)
 SHADERS = (
     "sky.vert", "sky.frag",
     "ink.vert", "ink.frag",
@@ -193,8 +194,10 @@ def inject_avatar_physics(root):
     motion("lastTracking", "#trackingOn")
     motion("motionDt", "max(0,min(120,#time_sys-#motionTime))")
     motion("motionTime", "#time_sys")
-    # 65 ms low-pass, independent of the current animation frame rate.
-    motion("followK", "ifelse(#newPose,1,1-pow(2.718281828,0-#motionDt/65))")
+    # Reduce lag during a deliberate turn. Keep fine motion damped at rest.
+    motion("inputDelta", "max(abs(#ovGravityX/9.81-#smoothX),abs(#ovGravityZ/9.81-#smoothZ))")
+    motion("filterMs", "62-42*min(1,#inputDelta/0.055)")
+    motion("followK", "ifelse(#newPose,1,1-pow(2.718281828,0-#motionDt/#filterMs))")
     for axis in "XZ":
         motion("smooth"+axis, f"#smooth{axis}+(#ovGravity{axis}/9.81-#smooth{axis})*#followK")
     # Measure displacement from a stationary anchor so slow pans accumulate.
@@ -237,8 +240,8 @@ def inject_avatar_physics(root):
 
     # 2D cheek pull with official soft elliptical tanh saturation.
     var("s3d", "(#side*2-1)")
-    var("ce3d", "ifelse(#grab,(#touch_x-#touch_begin_x)/150*#s3d,0)")
-    var("pe3d", "ifelse(#grab,(0-(#dragY3d))/150,0)")
+    var("ce3d", "ifelse(#grab,(#touch_x-#touch_begin_x)/78*#s3d,0)")
+    var("pe3d", "ifelse(#grab,(0-(#dragY3d))/78,0)")
     var("den3d", "ifelse(lt(0,#ce3d),0.28,0.17)")
     var("dm3d", "sqrt(pow(#ce3d*0.54/#den3d,2)+pow(#pe3d*0.45/0.16,2))")
     var("dmC3d", "min(#dm3d,4)")
@@ -294,8 +297,8 @@ def inject_avatar_physics(root):
 
     for axis,scale,limit in (("X",1.7,.56),("Y",2.1,.34)):
         var("t"+axis,f"{limit}*sinh(#grav{axis}*{scale})/cosh(#grav{axis}*{scale})*#air")
-    spring("yaw3d","#tX+#pullX3d*0.07",3.4,.83)
-    spring("pitch3d","#tY-#pullY3d*0.10",3.8,.83)
+    spring("yaw3d","#tX+#pullX3d*0.07",5.2,.88)
+    spring("pitch3d","#tY-#pullY3d*0.10",5.4,.88)
     spring("gazeX","#tX*0.23+(#tX-#yaw3d)*0.28",6,.9)
     spring("gazeY","#tY*0.32+(#tY-#pitch3d)*0.4",6,.9)
     spring("squeeze","#grab",3.8,.76)
@@ -327,9 +330,21 @@ def inject_avatar_physics(root):
     spring("ends","#hair",4,.43)
     spring("lift","#pitch3d",3.4,.43)
     var("lagHair3d","#hair-#yaw3d")
-    gt=el(el(root,"Var",name="track3d",expression="int(#tX*90)+200*int(#tY*90)"),"Trigger",condition="not(#aod)")
-    el(gt,"FrameRateCommand",rate="60")
-    el(gt,"FrameRateCommand",rate="12",delay="750",delayCondition="not(#aod)*not(#grab)*not(#waking)*not(#active)")
+    # Boost once per movement, without queuing a delayed 12 Hz command on
+    # every sensor event. Keep the boost through the spring and recenter tail.
+    var("trackingStep","max(abs(#tX-#lastTX),abs(#tY-#lastTY))")
+    var("lastTX","#tX")
+    var("lastTY","#tY")
+    var("boostLeft","ifelse(#aod,0,lt(0.0007,#trackingStep),380,max(0,#boostLeft-#motionDt))")
+    boost=el(root,"Var",name="motionBoost",expression="lt(0,#boostLeft)")
+    toggle=el(boost,"Trigger")
+    el(toggle,"FrameRateCommand",rate="60",condition="#motionBoost")
+    idle="not(#aod)*not(#grab)*not(#lightHeld)*not(#waking)*not(#pulse)*not(#blkOn3d)*not(#active)"
+    el(toggle,"FrameRateCommand",rate="12",condition=idle)
+    for cmd in root.iter("FrameRateCommand"):
+        if cmd.get("rate")=="12":
+            attr="delayCondition" if cmd.get("delay") else "condition"
+            cmd.set(attr,cmd.get(attr,"1")+"*not(#motionBoost)")
 
     var("tapBounce3d", "#liveWave*#air")
     var("earFlick3d", "#actEnv3d*#isHappy3d*0.26*#cfgSwayGain*sin(#age*0.022)")
@@ -403,6 +418,7 @@ def patch_2d_and_attach_gl(root):
     assert removed_portrait == 2, f"Expected 2 portrait layers, removed {removed_portrait}"
     assert found_night, "Missing night.png layer"
 
+    root.find("Button[@name='powerButton']").attrib.update(x="210",w="90")
     inject_avatar_physics(root)
 
     ext = root.find("ExternalCommands")
@@ -448,8 +464,8 @@ def patch_2d_and_attach_gl(root):
         y="(#view_height-572)/2+0",
         w="904",
         h="572",
-        frameRate="30",
-        viewType="texture",bufferScale="2.0",
+        frameRate="60",
+        viewType="texture",bufferScale="1.0",
         transparent="false",
         layerType="bottom",
         depthFormat="depth24",
@@ -560,13 +576,20 @@ def assets_2d():
 def build(preview_light=None, preview_dark=None):
     write_bg_quad_glb(BG_GLB)
     Image.new("RGB", (904, 572), (0, 0, 0)).save(NIGHT_OLED)
-    root = legacy_make.make_root()
+    root = legacy_make.make_root(adjustable_rings=True)
     # Critical: MAML's clearCanvas="true" calls drawColor(0, CLEAR) on the
     # hardware-accelerated InnerView, punching a black hole over GLScene.
     root.attrib["clearCanvas"] = "false"
     root.insert(0, binders())
     patch_2d_and_attach_gl(root)
 
+    # Drop unused 2D sprite calculations, keeping all names consumed by
+    # the live rig, gesture handlers, transitions and the settings editor.
+    for key in ("faceIndex","pose","idle","earStage","cheekPose","portraitScaleX",
+                "portraitScaleY","portraitAngle","liveAngle","liveDir","dragAngle"):
+        node=root.find(f"Var[@name='{key}']")
+        if node is not None and not re.search(r"#"+key+r"\b",ET.tostring(root,encoding="unicode")):
+            root.remove(node)
     ET.indent(root)
     xml = ET.tostring(root, encoding="utf-8", xml_declaration=True)
     OUT_XML.write_bytes(xml)
@@ -580,6 +603,7 @@ def build(preview_light=None, preview_dark=None):
     var_config_xml = (
         '<?xml version="1.0" encoding="utf-8"?>\n'
         '<WidgetConfig version="1">\n'
+        '  <SeekBar name="cfgRing" displayTitle="镜头圈间距 (0近 2标准 4远)" default="2" from="0" to="4" />\n'
         '  <SeekBar name="cfgGyro" displayTitle="陀螺仪灵敏度 (0低 1中 2高 3关)" default="1" from="0" to="3" />\n'
         '  <OnOff name="cfgAutoCal" displayTitle="唤醒校准与停稳自动回正" default="1" />\n'
         '  <OnOff name="cfgInk" displayTitle="描线轮廓" default="1" />\n'
@@ -604,7 +628,8 @@ def build(preview_light=None, preview_dark=None):
             z.writestr(f"shaders/{shader}", program)
         z.write(BG_GLB, "bg-quad.glb")
         for index in ALL_PARTS:
-            z.write(HERE / "parts" / f"mesh-{index:02d}.glb", f"mesh-{index:02d}.glb")
+            folder = HERE / "parts" / ("mobile" if index in MOBILE_PARTS else "")
+            z.write(folder / f"mesh-{index:02d}.glb", f"mesh-{index:02d}.glb")
         z.write(NIGHT_OLED, "night.png")
         for stem in assets_2d():
             z.write(art / (stem + ".png"), stem + ".png")

@@ -53,15 +53,14 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-internal fun AboutApp(resumeTick: Int) {
+internal fun AboutApp(resumeTick: Int, updates: AppUpdateCheck) {
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var checkingUpdate by remember { mutableStateOf(false) }
-    var update by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    val checkingUpdate = updates.checking
+    val update = updates.release
     var updateMessage by remember { mutableStateOf<String?>(null) }
     var updateMessageIsError by remember { mutableStateOf(false) }
-    var checkedOnce by remember { mutableStateOf(false) }
     var downloadState by remember { mutableStateOf(AppUpdateDownloadState()) }
     var rememberedDownloadVersion by remember(context) {
         mutableStateOf(
@@ -74,30 +73,13 @@ internal fun AboutApp(resumeTick: Int) {
     }
     var updateActionBusy by remember { mutableStateOf(false) }
     fun checkUpdate() {
-        if (checkingUpdate) return
-        checkingUpdate = true
         updateMessage = null
         updateMessageIsError = false
-        scope.launch {
-            AppUpdateManager.checkLatest(BuildConfig.VERSION_NAME)
-                .onSuccess {
-                    update = it
-                    updateMessage = if (it == null) "已是最新版本" else null
-                    updateMessageIsError = false
-                }
-                .onFailure {
-                    update = null
-                    updateMessage = it.message ?: "无法检查更新"
-                    updateMessageIsError = true
-                }
-            checkingUpdate = false
-        }
+        scope.launch { updates.check() }
     }
-    LaunchedEffect(Unit) {
-        if (!checkedOnce) {
-            checkedOnce = true
-            checkUpdate()
-        }
+    val checkMessage = updates.result?.let { result ->
+        if (checkingUpdate || update != null) null
+        else result.exceptionOrNull()?.message ?: if (result.isSuccess) "已是最新版本" else "无法检查更新"
     }
     LaunchedEffect(update?.version, resumeTick) {
         val storedVersion = withContext(Dispatchers.IO) {
@@ -332,11 +314,11 @@ internal fun AboutApp(resumeTick: Int) {
             if (!checkingUpdate && update == null) {
                 item { Button(onClick = ::checkUpdate) { Text("重新检查更新") } }
             }
-            updateMessage?.let { message ->
+            (updateMessage ?: checkMessage)?.let { message ->
                 item {
                     Text(
                         message,
-                        color = if (updateMessageIsError) {
+                        color = if (updateMessageIsError || (updateMessage == null && updates.result?.isFailure == true)) {
                             MiuixTheme.colorScheme.error
                         } else MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )

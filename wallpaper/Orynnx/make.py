@@ -44,7 +44,7 @@ def portrait_assets():
         shade.resize((240,52),Image.Resampling.LANCZOS).save(art/f'shadow_{i}.png')
 
 
-def make_root():
+def make_root(*, adjustable_rings=False):
     root=ET.Element('Widget',version='1',type='awesome',screenWidth='904',scaleByDensity='false',
                     frameRate='0',useVariableUpdater='DateTime.Minute,Battery',clearCanvas='true')
     timeline(root)
@@ -98,7 +98,7 @@ def make_root():
                    scaleX='#portraitScaleX',scaleY='#portraitScaleY',pivotX='221',pivotY='221')
     for img,op,extra in [(None,'1-#trace',live_pose),('dream','#trace',{})]:
         layer(img,'#portraitX','#portraitY','#portraitSize','#portraitSize',alpha=f'255*({op})',**extra)
-    instruments(root)
+    instruments(root, adjustable_rings=adjustable_rings)
     controls(root)
     return root
 

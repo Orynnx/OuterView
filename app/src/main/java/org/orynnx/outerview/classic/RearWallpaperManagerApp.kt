@@ -50,6 +50,7 @@ import top.yukonga.miuix.kmp.basic.Button
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -97,7 +98,7 @@ private const val WallpaperImportTempPrefix = "pending_wallpaper_"
 private const val WallpaperImportLogTag = "OuterView-Wallpaper"
 
 @Composable
-fun RearWallpaperManagerApp(active: Boolean = true, resumeTick: Int = 1) {
+fun RearWallpaperManagerApp(active: Boolean, resumeTick: Int, onBusy: (Boolean) -> Unit) {
     val context = LocalContext.current
     val appContext = context.applicationContext
     val scope = rememberCoroutineScope()
@@ -151,6 +152,7 @@ fun RearWallpaperManagerApp(active: Boolean = true, resumeTick: Int = 1) {
                 initialLoading = false
             } finally {
                 refreshing = false
+                if (org.orynnx.outerview.BuildConfig.DEBUG) android.util.Log.d("OuterView-Tabs", "WALLPAPERS read complete")
             }
         }
     }
@@ -249,19 +251,16 @@ fun RearWallpaperManagerApp(active: Boolean = true, resumeTick: Int = 1) {
         }
     }
 
-    LaunchedEffect(active, resumeTick) {
-        if (active && resumeTick > 0) {
-            refresh()
-        }
+    SideEffect { onBusy(busy) }
+    LaunchedEffect(resumeTick) {
+        if (resumeTick > 0) refresh()
     }
 
     val controlsEnabled = !busy && !refreshing && !initialLoading
     Scaffold(
         topBar = {
             SmallTopAppBar(
-                navigationIconPadding = 8.dp,
                 actionIconPadding = 8.dp,
-                navigationIcon = { org.orynnx.outerview.BackButton() },
                 title = "背屏壁纸",
                 actions = {
                     IconButton(

@@ -54,7 +54,9 @@
   <Var name="lastTracking" expression="#trackingOn" />
   <Var name="motionDt" expression="max(0,min(120,#time_sys-#motionTime))" />
   <Var name="motionTime" expression="#time_sys" />
-  <Var name="followK" expression="ifelse(#newPose,1,1-pow(2.718281828,0-#motionDt/65))" />
+  <Var name="inputDelta" expression="max(abs(#ovGravityX/9.81-#smoothX),abs(#ovGravityZ/9.81-#smoothZ))" />
+  <Var name="filterMs" expression="62-42*min(1,#inputDelta/0.055)" />
+  <Var name="followK" expression="ifelse(#newPose,1,1-pow(2.718281828,0-#motionDt/#filterMs))" />
   <Var name="smoothX" expression="#smoothX+(#ovGravityX/9.81-#smoothX)*#followK" />
   <Var name="smoothZ" expression="#smoothZ+(#ovGravityZ/9.81-#smoothZ)*#followK" />
   <Var name="moved" expression="#newPose+#grab+not(#trackingOn)+lt(0.012,max(abs(#smoothX-#anchorX),abs(#smoothZ-#anchorZ)))" />
@@ -87,13 +89,13 @@
   <Var name="wakePhase" expression="min(1,max(0,(#elapsed-560*#origin)/590))" />
   <Var name="waking" expression="not(#aod)*lt(0,#origin)*lt(#wakePhase,1)">
     <Trigger>
-      <FrameRateCommand rate="12" condition="not(#aod)*eq(#progress,0)*not(#pulse)*not(#grab)*not(#lightHeld)*not(#waking)" />
+      <FrameRateCommand rate="12" condition="not(#aod)*eq(#progress,0)*not(#pulse)*not(#grab)*not(#lightHeld)*not(#waking)*not(#motionBoost)" />
     </Trigger>
   </Var>
   <Var name="moving" expression="lt(0,#progress)*lt(#progress,1)">
     <Trigger condition="not(#moving)">
       <FrameRateCommand rate="0" condition="#aod" />
-      <FrameRateCommand rate="12" condition="not(#aod)*eq(#progress,0)*not(#pulse)*not(#grab)*not(#lightHeld)*not(#waking)" />
+      <FrameRateCommand rate="12" condition="not(#aod)*eq(#progress,0)*not(#pulse)*not(#grab)*not(#lightHeld)*not(#waking)*not(#motionBoost)" />
     </Trigger>
   </Var>
   <Var name="foldT" expression="min(1,max(0,(#progress-0)/0.5))" />
@@ -119,7 +121,7 @@
     <Trigger condition="#charging*not(#aod)">
       <VariableCommand name="powerT" expression="#time_sys" />
       <FrameRateCommand rate="60" />
-      <FrameRateCommand rate="12" delay="1250" delayCondition="not(#aod)*eq(#progress,0)*not(#pulse)*not(#grab)*not(#lightHeld)*not(#waking)*lt(1190,#powerAge)" />
+      <FrameRateCommand rate="12" delay="1250" delayCondition="not(#aod)*eq(#progress,0)*not(#pulse)*not(#grab)*not(#lightHeld)*not(#waking)*lt(1190,#powerAge)*not(#motionBoost)" />
     </Trigger>
   </Var>
   <Var name="powerAge" expression="max(0,#time_sys-#powerT)" />
@@ -139,17 +141,9 @@
   <Var name="liveT" expression="min(1,max(0,(#time_sys-#liveAt)/430))" />
   <Var name="liveEnv" expression="(1-#liveT)*(1-#liveT)" />
   <Var name="liveWave" expression="#liveEnv*cos(#liveT*6.283185)" />
-  <Var name="liveDir" expression="max(0-1,min(1,(#liveX-668)/120))" />
-  <Var name="liveAngle" expression="#liveWave*#liveDir*.95" />
-  <Var name="dragAngle" expression="(#side*2-1)*#grip*.24" />
-  <Var name="portraitAngle" expression="#air*(#liveAngle+#dragAngle)" />
-  <Var name="portraitScaleX" expression="1+#air*(.012*#liveWave+.006*#grip)" />
-  <Var name="portraitScaleY" expression="1+#air*(0-.016*#liveWave-.004*#grip)" />
   <Var name="liveDX" expression=".5*(#side*2-1)*#grip*#air" />
   <Var name="amount" expression="int(abs(#grip)+0.5)" />
-  <Var name="cheekPose" expression="ifelse(#amount,17+#side*8+ifelse(lt(#grip,0),0-#amount,#amount-1),0)" />
   <Var name="ear" expression="eq(#mood,8)+eq(#mood,11)" />
-  <Var name="earStage" expression="ifelse(lt(#age,68),0,lt(#age,128),1,lt(#age,234),2,lt(#age,314),1,lt(#age,407),0,lt(#age,462),1,0)" />
   <Var name="active" expression="lt(#age,ifelse(#ear,548,1800))" />
   <Var name="leanT" expression="min(1,max(0,(#time_sys-#lightStart)/130))" />
   <Var name="lean" expression="max(0-1,min(1,(#touch_x-582)/220))" />
@@ -162,25 +156,22 @@
   <Var name="faceLight" expression="#grip*(#side*2-1)*.104" />
   <Var name="tilt" expression="ifelse(#lightHeld,#dragLight,lt(#returnT,1),#returnLight,#grab+#amount,#faceLight+#gravTilt,#arcLight+#gravTilt)" />
   <Var name="light" expression="3*min(1,max(0-1,#tilt))*max(0,1-#progress/.07)" />
-  <Var name="idle" expression="ifelse(#pulse*lt(190,#powerAge)*lt(#powerAge,980),7,lt(#time_sys%4400,158),1,0)" />
-  <Var name="pose" expression="ifelse(#grab+#amount,#cheekPose,#sleep,6,#active,#mood+#ear*#earStage,#idle)" />
   <Var name="hop" expression="(#active*not(#ear)*max(0,1-#age/600)*sin(#age*0.010472)*6)+#pulse*sin(#powerPhase*3.1415926)*3" />
   <Var name="portraitSize" expression="442-235*#fold" />
-  <Var name="faceIndex" expression="ifelse(lt(0.06,#progress),1,#pose)" />
   <Var name="portraitX" expression="448+200*#fold+#dx*#glide+24*#arcPath+#faceDX+#liveDX" />
   <Var name="portraitY" expression="173+(#dy--9)*#fold+96*#arcPath+(3*#wave-#hop)*(1-#fold)+#faceDY" />
   <ExternalCommands>
     <Trigger action="init">
-      <FrameRateCommand rate="12" condition="not(#aod)" />
+      <FrameRateCommand rate="12" condition="not(#aod)*not(#motionBoost)" />
       <VariableCommand name="lastTracking" expression="0" />
     </Trigger>
     <Trigger action="resume">
-      <FrameRateCommand rate="12" condition="not(#aod)" />
+      <FrameRateCommand rate="12" condition="not(#aod)*not(#motionBoost)" />
       <VariableCommand name="lastTracking" expression="0" />
       <GLCommand target="liveHeadGL" command="sceneResume" condition="not(#aod)" />
     </Trigger>
     <Trigger action="play">
-      <FrameRateCommand rate="12" condition="not(#aod)" />
+      <FrameRateCommand rate="12" condition="not(#aod)*not(#motionBoost)" />
       <VariableCommand name="lastTracking" expression="0" />
       <GLCommand target="liveHeadGL" command="sceneResume" condition="not(#aod)" />
     </Trigger>
@@ -229,7 +220,7 @@
       <VariableCommand name="aod" expression="0" />
       <SensorCommand target="gravitySource" command="turnOn" />
       <FrameRateCommand rate="60" />
-      <FrameRateCommand rate="12" delay="1210" delayCondition="not(#aod)*eq(#progress,0)*not(#pulse)*not(#grab)*not(#lightHeld)*not(#waking)" />
+      <FrameRateCommand rate="12" delay="1210" delayCondition="not(#aod)*eq(#progress,0)*not(#pulse)*not(#grab)*not(#lightHeld)*not(#waking)*not(#motionBoost)" />
       <VariableCommand name="lastTracking" expression="0" />
       <GLCommand target="liveHeadGL" command="sceneResume" condition="not(#aod)" />
     </Trigger>
@@ -286,26 +277,27 @@
   <Image x="#clockX+1.25*#digitW+#glassDX" y="(#view_height-572)/2+(#clockY-#digitH/2+#glassDY)" w="#digitW" h="#digitH" srcExp="'m'+int(#minute%10)+'.png'" alpha="255*#fade" />
   <Image x="#clockX-#digitW/4+#glassDX" y="(#view_height-572)/2+(#clockY-#digitH/2+#glassDY)" w="#digitW/2" h="#digitH" src="colon.png" alpha="255*#fade" />
   <Image x="#portraitX" y="(#view_height-572)/2+(#portraitY)" w="#portraitSize" h="#portraitSize" src="dream.png" alpha="255*(#trace)" />
+  <Var name="cfgRing" expression="2" const="true" />
   <Var name="level" expression="min(100,max(0,int(#battery_level)))" />
-  <Var name="batterySweep" expression="96*#level/100" />
-  <Var name="walkSweep" expression="96*min(1,max(0,#ovSteps)/max(1,#ovGoal))" />
-  <Arc x="140" y="(#view_height-572)/2+142" w="284" h="284" startAngle="-48" sweep="96" weight="3.5" cap="round" strokeColor="#FFF2F3FD" alpha="38*(1-#dim)" visibility="1" />
-  <Arc x="140" y="(#view_height-572)/2+142" w="284" h="284" startAngle="-48" sweep="#batterySweep" weight="3.5" cap="round" strokeColor="#FFF2F3FD" alpha="255*(1-#dim)" visibility="lt(0,#level)*not(#connected)*not(lt(#level,20))" />
-  <Arc x="140" y="(#view_height-572)/2+142" w="284" h="284" startAngle="-48" sweep="#batterySweep" weight="3.5" cap="round" strokeColor="#FFFF998B" alpha="255*(1-#dim)" visibility="lt(0,#level)*not(#connected)*lt(#level,20)" />
-  <Arc x="140" y="(#view_height-572)/2+142" w="284" h="284" startAngle="-48" sweep="#batterySweep" weight="3.5" cap="round" strokeColor="#FFFFC15C" alpha="255*(1-#dim)" visibility="lt(0,#level)*#connected" />
-  <Arc x="140" y="(#view_height-572)/2+430" w="284" h="284" startAngle="-48" sweep="96" weight="3.5" cap="round" strokeColor="#FFF2F3FD" alpha="32*(1-#dim)" visibility="#hasSteps*lt(0,#ovGoal)" />
-  <Arc x="140" y="(#view_height-572)/2+430" w="284" h="284" startAngle="-48" sweep="#walkSweep" weight="3.5" cap="round" strokeColor="#FFF2F3FD" alpha="255*(1-#dim)" visibility="#hasSteps*lt(0,#ovGoal)*lt(0,#ovSteps)" />
-  <Text x="219+8*#connected" y="(#view_height-572)/2+286" align="center" alignV="center" size="20" bold="true" color="#FFF2F3FD" textExp="int(#level)+'%'" alpha="255*(1-#dim)" />
-  <Image src="bolt_day.png" x="183+ifelse(lt(#level,10),12,lt(#level,100),6,0)" y="(#view_height-572)/2+277" w="13" h="18" alpha="255*(1-#dim)" visibility="#connected" />
-  <Arc x="140" y="(#view_height-572)/2+142" w="284" h="284" startAngle="-48" sweep="96" weight="3.5" cap="round" strokeColor="#FFD9E2F0" alpha="38*#dim" visibility="1" />
-  <Arc x="140" y="(#view_height-572)/2+142" w="284" h="284" startAngle="-48" sweep="#batterySweep" weight="3.5" cap="round" strokeColor="#FFB8C9DD" alpha="153*#dim" visibility="lt(0,#level)*not(#connected)*not(lt(#level,20))" />
-  <Arc x="140" y="(#view_height-572)/2+142" w="284" h="284" startAngle="-48" sweep="#batterySweep" weight="3.5" cap="round" strokeColor="#FFFF998B" alpha="153*#dim" visibility="lt(0,#level)*not(#connected)*lt(#level,20)" />
-  <Arc x="140" y="(#view_height-572)/2+142" w="284" h="284" startAngle="-48" sweep="#batterySweep" weight="3.5" cap="round" strokeColor="#FFFFC15C" alpha="153*#dim" visibility="lt(0,#level)*#connected" />
-  <Arc x="140" y="(#view_height-572)/2+430" w="284" h="284" startAngle="-48" sweep="96" weight="3.5" cap="round" strokeColor="#FFD9E2F0" alpha="32*#dim" visibility="#hasSteps*lt(0,#ovGoal)" />
-  <Arc x="140" y="(#view_height-572)/2+430" w="284" h="284" startAngle="-48" sweep="#walkSweep" weight="3.5" cap="round" strokeColor="#FFA1AFBF" alpha="153*#dim" visibility="#hasSteps*lt(0,#ovGoal)*lt(0,#ovSteps)" />
-  <Text x="219+8*#connected" y="(#view_height-572)/2+286" align="center" alignV="center" size="20" bold="true" color="#FFD9E2F0" textExp="int(#level)+'%'" alpha="215*#dim" />
-  <Image src="bolt_night.png" x="183+ifelse(lt(#level,10),12,lt(#level,100),6,0)" y="(#view_height-572)/2+277" w="13" h="18" alpha="255*#dim" visibility="#connected" />
-  <Arc x="140" y="(#view_height-572)/2+142" w="284" h="284" startAngle="0-48+max(0,#batterySweep-12)*#powerEase" sweep="min(12,#batterySweep)" weight="3.5" cap="round" strokeColor="#FFFFEBB5" alpha="255*sin(#powerPhase*3.1415926)*(1-#trace)" visibility="#pulse*lt(0,#level)" />
+  <Var name="batterySweep" expression="84*#level/100" />
+  <Var name="walkSweep" expression="84*min(1,max(0,#ovSteps)/max(1,#ovGoal))" />
+  <Arc x="146" y="(#view_height-572)/2+147" w="296+8*min(4,max(0,#cfgRing))" h="296+8*min(4,max(0,#cfgRing))" startAngle="-42" sweep="84" weight="4" cap="round" strokeColor="#FFF2F3FD" alpha="38*(1-#dim)" visibility="1" />
+  <Arc x="146" y="(#view_height-572)/2+147" w="296+8*min(4,max(0,#cfgRing))" h="296+8*min(4,max(0,#cfgRing))" startAngle="-42" sweep="#batterySweep" weight="4" cap="round" strokeColor="#FFF2F3FD" alpha="255*(1-#dim)" visibility="lt(0,#level)*not(#connected)*not(lt(#level,20))" />
+  <Arc x="146" y="(#view_height-572)/2+147" w="296+8*min(4,max(0,#cfgRing))" h="296+8*min(4,max(0,#cfgRing))" startAngle="-42" sweep="#batterySweep" weight="4" cap="round" strokeColor="#FFFF998B" alpha="255*(1-#dim)" visibility="lt(0,#level)*not(#connected)*lt(#level,20)" />
+  <Arc x="146" y="(#view_height-572)/2+147" w="296+8*min(4,max(0,#cfgRing))" h="296+8*min(4,max(0,#cfgRing))" startAngle="-42" sweep="#batterySweep" weight="4" cap="round" strokeColor="#FFFFC15C" alpha="255*(1-#dim)" visibility="lt(0,#level)*#connected" />
+  <Arc x="146" y="(#view_height-572)/2+425" w="296+8*min(4,max(0,#cfgRing))" h="296+8*min(4,max(0,#cfgRing))" startAngle="-42" sweep="84" weight="4" cap="round" strokeColor="#FFF2F3FD" alpha="32*(1-#dim)" visibility="#hasSteps*lt(0,#ovGoal)" />
+  <Arc x="146" y="(#view_height-572)/2+425" w="296+8*min(4,max(0,#cfgRing))" h="296+8*min(4,max(0,#cfgRing))" startAngle="-42" sweep="#walkSweep" weight="4" cap="round" strokeColor="#FFF2F3FD" alpha="255*(1-#dim)" visibility="#hasSteps*lt(0,#ovGoal)*lt(0,#ovSteps)" />
+  <Text x="256+8*#connected" y="(#view_height-572)/2+286" align="center" alignV="center" size="20" bold="true" color="#FFF2F3FD" textExp="int(#level)+'%'" alpha="255*(1-#dim)" />
+  <Image src="bolt_day.png" x="220+ifelse(lt(#level,10),12,lt(#level,100),6,0)" y="(#view_height-572)/2+277" w="13" h="18" alpha="255*(1-#dim)" visibility="#connected" />
+  <Arc x="146" y="(#view_height-572)/2+147" w="296+8*min(4,max(0,#cfgRing))" h="296+8*min(4,max(0,#cfgRing))" startAngle="-42" sweep="84" weight="4" cap="round" strokeColor="#FFD9E2F0" alpha="38*#dim" visibility="1" />
+  <Arc x="146" y="(#view_height-572)/2+147" w="296+8*min(4,max(0,#cfgRing))" h="296+8*min(4,max(0,#cfgRing))" startAngle="-42" sweep="#batterySweep" weight="4" cap="round" strokeColor="#FFB8C9DD" alpha="153*#dim" visibility="lt(0,#level)*not(#connected)*not(lt(#level,20))" />
+  <Arc x="146" y="(#view_height-572)/2+147" w="296+8*min(4,max(0,#cfgRing))" h="296+8*min(4,max(0,#cfgRing))" startAngle="-42" sweep="#batterySweep" weight="4" cap="round" strokeColor="#FFFF998B" alpha="153*#dim" visibility="lt(0,#level)*not(#connected)*lt(#level,20)" />
+  <Arc x="146" y="(#view_height-572)/2+147" w="296+8*min(4,max(0,#cfgRing))" h="296+8*min(4,max(0,#cfgRing))" startAngle="-42" sweep="#batterySweep" weight="4" cap="round" strokeColor="#FFFFC15C" alpha="153*#dim" visibility="lt(0,#level)*#connected" />
+  <Arc x="146" y="(#view_height-572)/2+425" w="296+8*min(4,max(0,#cfgRing))" h="296+8*min(4,max(0,#cfgRing))" startAngle="-42" sweep="84" weight="4" cap="round" strokeColor="#FFD9E2F0" alpha="32*#dim" visibility="#hasSteps*lt(0,#ovGoal)" />
+  <Arc x="146" y="(#view_height-572)/2+425" w="296+8*min(4,max(0,#cfgRing))" h="296+8*min(4,max(0,#cfgRing))" startAngle="-42" sweep="#walkSweep" weight="4" cap="round" strokeColor="#FFA1AFBF" alpha="153*#dim" visibility="#hasSteps*lt(0,#ovGoal)*lt(0,#ovSteps)" />
+  <Text x="256+8*#connected" y="(#view_height-572)/2+286" align="center" alignV="center" size="20" bold="true" color="#FFD9E2F0" textExp="int(#level)+'%'" alpha="215*#dim" />
+  <Image src="bolt_night.png" x="220+ifelse(lt(#level,10),12,lt(#level,100),6,0)" y="(#view_height-572)/2+277" w="13" h="18" alpha="255*#dim" visibility="#connected" />
+  <Arc x="146" y="(#view_height-572)/2+147" w="296+8*min(4,max(0,#cfgRing))" h="296+8*min(4,max(0,#cfgRing))" startAngle="0-42+max(0,#batterySweep-12)*#powerEase" sweep="min(12,#batterySweep)" weight="4" cap="round" strokeColor="#FFFFEBB5" alpha="255*sin(#powerPhase*3.1415926)*(1-#trace)" visibility="#pulse*lt(0,#level)" />
   <DateTime x="324" y="(#view_height-572)/2+41" alignV="center" alpha="246*(1-#fade)" size="25" format="M月d日  EEE" color="#FFF8FAFF" visibility="#cfgHud" />
   <Text x="842" y="(#view_height-572)/2+41" alignV="center" align="right" alpha="246*(1-#fade)" size="25" color="#FFF8FAFF" textExp="ifelse(#hasDescription,@ovDescription+'  ','')+@ovTemperature" visibility="(#hasWeather)*#cfgHud" />
   <Image src="walk.png" x="324" y="(#view_height-572)/2+419" w="22" h="22" visibility="(#hasSteps)*#cfgHud" alpha="246*(1-#fade)" />
@@ -323,7 +315,7 @@
       </Trigger>
     </Triggers>
   </Button>
-  <Button name="powerButton" x="170" y="(#view_height-572)/2+254" w="100" h="64" interceptTouch="true" visibility="not(#aod)*eq(#progress,0)">
+  <Button name="powerButton" x="210" y="(#view_height-572)/2+254" w="90" h="64" interceptTouch="true" visibility="not(#aod)*eq(#progress,0)">
     <Triggers>
       <Trigger action="up">
         <VariableCommand name="sleep" expression="not(#sleep)" />
@@ -348,7 +340,7 @@
         <VariableCommand name="lightTap" expression="lt(#time_sys-#lightStart,175)*lt(abs(#touch_x-#touch_begin_x),11)" />
         <VariableCommand name="lightHeld" expression="0" />
         <FrameRateCommand rate="60" />
-        <FrameRateCommand rate="12" delay="540" delayCondition="not(#aod)*eq(#progress,0)*not(#pulse)*not(#grab)*not(#lightHeld)*not(#waking)" />
+        <FrameRateCommand rate="12" delay="540" delayCondition="not(#aod)*eq(#progress,0)*not(#pulse)*not(#grab)*not(#lightHeld)*not(#waking)*not(#motionBoost)" />
       </Trigger>
       <Trigger action="cancel" condition="#lightHeld">
         <VariableCommand name="lightLast" expression="#tilt" />
@@ -356,7 +348,7 @@
         <VariableCommand name="lightTap" expression="0" />
         <VariableCommand name="lightHeld" expression="0" />
         <FrameRateCommand rate="60" />
-        <FrameRateCommand rate="12" delay="540" delayCondition="not(#aod)*eq(#progress,0)*not(#pulse)*not(#grab)*not(#lightHeld)*not(#waking)" />
+        <FrameRateCommand rate="12" delay="540" delayCondition="not(#aod)*eq(#progress,0)*not(#pulse)*not(#grab)*not(#lightHeld)*not(#waking)*not(#motionBoost)" />
       </Trigger>
     </Triggers>
   </Button>
@@ -369,7 +361,7 @@
       </Trigger>
       <Trigger action="cancel">
         <VariableCommand name="liveAt" expression="0" />
-        <FrameRateCommand rate="12" condition="not(#aod)*eq(#progress,0)*not(#pulse)*not(#grab)*not(#lightHeld)*not(#waking)" />
+        <FrameRateCommand rate="12" condition="not(#aod)*eq(#progress,0)*not(#pulse)*not(#grab)*not(#lightHeld)*not(#waking)*not(#motionBoost)" />
       </Trigger>
       <Trigger action="up">
         <VariableCommand name="sleep" expression="0" />
@@ -378,7 +370,7 @@
         <VariableCommand name="mood" expression="8" />
         <VariableCommand name="stamp" expression="#time_sys" />
         <FrameRateCommand rate="60" />
-        <FrameRateCommand rate="12" delay="690" delayCondition="not(#aod)*eq(#progress,0)*not(#pulse)*not(#grab)*not(#lightHeld)*not(#waking)" />
+        <FrameRateCommand rate="12" delay="690" delayCondition="not(#aod)*eq(#progress,0)*not(#pulse)*not(#grab)*not(#lightHeld)*not(#waking)*not(#motionBoost)" />
       </Trigger>
     </Triggers>
   </Button>
@@ -391,7 +383,7 @@
       </Trigger>
       <Trigger action="cancel">
         <VariableCommand name="liveAt" expression="0" />
-        <FrameRateCommand rate="12" condition="not(#aod)*eq(#progress,0)*not(#pulse)*not(#grab)*not(#lightHeld)*not(#waking)" />
+        <FrameRateCommand rate="12" condition="not(#aod)*eq(#progress,0)*not(#pulse)*not(#grab)*not(#lightHeld)*not(#waking)*not(#motionBoost)" />
       </Trigger>
       <Trigger action="up">
         <VariableCommand name="sleep" expression="0" />
@@ -400,7 +392,7 @@
         <VariableCommand name="mood" expression="11" />
         <VariableCommand name="stamp" expression="#time_sys" />
         <FrameRateCommand rate="60" />
-        <FrameRateCommand rate="12" delay="690" delayCondition="not(#aod)*eq(#progress,0)*not(#pulse)*not(#grab)*not(#lightHeld)*not(#waking)" />
+        <FrameRateCommand rate="12" delay="690" delayCondition="not(#aod)*eq(#progress,0)*not(#pulse)*not(#grab)*not(#lightHeld)*not(#waking)*not(#motionBoost)" />
       </Trigger>
     </Triggers>
   </Button>
@@ -413,7 +405,7 @@
       </Trigger>
       <Trigger action="cancel">
         <VariableCommand name="liveAt" expression="0" />
-        <FrameRateCommand rate="12" condition="not(#aod)*eq(#progress,0)*not(#pulse)*not(#grab)*not(#lightHeld)*not(#waking)" />
+        <FrameRateCommand rate="12" condition="not(#aod)*eq(#progress,0)*not(#pulse)*not(#grab)*not(#lightHeld)*not(#waking)*not(#motionBoost)" />
       </Trigger>
       <Trigger action="up">
         <VariableCommand name="sleep" expression="0" />
@@ -422,7 +414,7 @@
         <VariableCommand name="mood" expression="ifelse(eq(#pet,12),3,2)" />
         <VariableCommand name="stamp" expression="#time_sys" />
         <FrameRateCommand rate="60" />
-        <FrameRateCommand rate="12" delay="690" delayCondition="not(#aod)*eq(#progress,0)*not(#pulse)*not(#grab)*not(#lightHeld)*not(#waking)" />
+        <FrameRateCommand rate="12" delay="690" delayCondition="not(#aod)*eq(#progress,0)*not(#pulse)*not(#grab)*not(#lightHeld)*not(#waking)*not(#motionBoost)" />
       </Trigger>
     </Triggers>
   </Button>
@@ -461,7 +453,7 @@
         <VariableCommand name="poke" expression="not(#poke)" condition="lt(#travel,9)*lt(#time_sys-#pressedAt,193)" />
         <VariableCommand name="stamp" expression="#time_sys" condition="lt(#travel,9)*lt(#time_sys-#pressedAt,193)" />
         <FrameRateCommand rate="60" />
-        <FrameRateCommand rate="12" delay="660" delayCondition="not(#aod)*eq(#progress,0)*not(#pulse)*not(#grab)*not(#lightHeld)*not(#waking)" />
+        <FrameRateCommand rate="12" delay="660" delayCondition="not(#aod)*eq(#progress,0)*not(#pulse)*not(#grab)*not(#lightHeld)*not(#waking)*not(#motionBoost)" />
       </Trigger>
       <Trigger action="cancel" condition="#grab">
         <VariableCommand name="relX3d" expression="#rawPullX3d" />
@@ -473,7 +465,7 @@
         <VariableCommand name="releaseT" expression="#time_sys" />
         <VariableCommand name="grab" expression="0" />
         <FrameRateCommand rate="60" />
-        <FrameRateCommand rate="12" delay="660" delayCondition="not(#aod)*eq(#progress,0)*not(#pulse)*not(#grab)*not(#lightHeld)*not(#waking)" />
+        <FrameRateCommand rate="12" delay="660" delayCondition="not(#aod)*eq(#progress,0)*not(#pulse)*not(#grab)*not(#lightHeld)*not(#waking)*not(#motionBoost)" />
       </Trigger>
     </Triggers>
   </Button>
@@ -491,8 +483,8 @@
   <Var name="relY3d" expression="0" const="true" />
   <Var name="sleepT3d" expression="0" const="true" />
   <Var name="s3d" expression="(#side*2-1)" />
-  <Var name="ce3d" expression="ifelse(#grab,(#touch_x-#touch_begin_x)/150*#s3d,0)" />
-  <Var name="pe3d" expression="ifelse(#grab,(0-(#dragY3d))/150,0)" />
+  <Var name="ce3d" expression="ifelse(#grab,(#touch_x-#touch_begin_x)/78*#s3d,0)" />
+  <Var name="pe3d" expression="ifelse(#grab,(0-(#dragY3d))/78,0)" />
   <Var name="den3d" expression="ifelse(lt(0,#ce3d),0.28,0.17)" />
   <Var name="dm3d" expression="sqrt(pow(#ce3d*0.54/#den3d,2)+pow(#pe3d*0.45/0.16,2))" />
   <Var name="dmC3d" expression="min(#dm3d,4)" />
@@ -520,7 +512,7 @@
   <Var name="blkOn3d" expression="#cfgBlink*lt(#blkT3d,1)*not(#aod)">
     <Trigger condition="#blkOn3d">
       <FrameRateCommand rate="60" />
-      <FrameRateCommand rate="12" delay="280" delayCondition="not(#aod)*eq(#progress,0)*not(#pulse)*not(#grab)*not(#lightHeld)*not(#waking)" />
+      <FrameRateCommand rate="12" delay="280" delayCondition="not(#aod)*eq(#progress,0)*not(#pulse)*not(#grab)*not(#lightHeld)*not(#waking)*not(#motionBoost)" />
     </Trigger>
   </Var>
   <Var name="blink3d" expression="#cfgBlink*ifelse(lt(#blkT3d,1),sin(3.14159265*#blkT3d)*sin(3.14159265*#blkT3d),0)" />
@@ -529,17 +521,17 @@
   <Var name="tX" expression="0.56*sinh(#gravX*1.7)/cosh(#gravX*1.7)*#air" />
   <Var name="tY" expression="0.34*sinh(#gravY*2.1)/cosh(#gravY*2.1)*#air" />
   <Var name="yaw3dD" expression="#yaw3d-(#tX+#pullX3d*0.07)" />
-  <Var name="yaw3dE" expression="pow(2.718281828,0-17.7311489*#dt3d)*not(#aod)" />
-  <Var name="yaw3dC" expression="cos(11.9154045*#dt3d)*#yaw3dE" />
-  <Var name="yaw3dS" expression="sin(11.9154045*#dt3d)*#yaw3dE/11.9154045" />
-  <Var name="yaw3d" expression="(#tX+#pullX3d*0.07)+#yaw3dD*#yaw3dC+(#yaw3dV+17.7311489*#yaw3dD)*#yaw3dS" />
-  <Var name="yaw3dV" expression="#yaw3dV*#yaw3dC-(17.7311489*#yaw3dV+456.3705075*#yaw3dD)*#yaw3dS" />
+  <Var name="yaw3dE" expression="pow(2.718281828,0-28.7518560*#dt3d)*not(#aod)" />
+  <Var name="yaw3dC" expression="cos(15.5186079*#dt3d)*#yaw3dE" />
+  <Var name="yaw3dS" expression="sin(15.5186079*#dt3d)*#yaw3dE/15.5186079" />
+  <Var name="yaw3d" expression="(#tX+#pullX3d*0.07)+#yaw3dD*#yaw3dC+(#yaw3dV+28.7518560*#yaw3dD)*#yaw3dS" />
+  <Var name="yaw3dV" expression="#yaw3dV*#yaw3dC-(28.7518560*#yaw3dV+1067.4964120*#yaw3dD)*#yaw3dS" />
   <Var name="pitch3dD" expression="#pitch3d-(#tY-#pullY3d*0.10)" />
-  <Var name="pitch3dE" expression="pow(2.718281828,0-19.8171665*#dt3d)*not(#aod)" />
-  <Var name="pitch3dC" expression="cos(13.3172168*#dt3d)*#pitch3dE" />
-  <Var name="pitch3dS" expression="sin(13.3172168*#dt3d)*#pitch3dE/13.3172168" />
-  <Var name="pitch3d" expression="(#tY-#pullY3d*0.10)+#pitch3dD*#pitch3dC+(#pitch3dV+19.8171665*#pitch3dD)*#pitch3dS" />
-  <Var name="pitch3dV" expression="#pitch3dV*#pitch3dC-(19.8171665*#pitch3dV+570.0683502*#pitch3dD)*#pitch3dS" />
+  <Var name="pitch3dE" expression="pow(2.718281828,0-29.8576966*#dt3d)*not(#aod)" />
+  <Var name="pitch3dC" expression="cos(16.1154774*#dt3d)*#pitch3dE" />
+  <Var name="pitch3dS" expression="sin(16.1154774*#dt3d)*#pitch3dE/16.1154774" />
+  <Var name="pitch3d" expression="(#tY-#pullY3d*0.10)+#pitch3dD*#pitch3dC+(#pitch3dV+29.8576966*#pitch3dD)*#pitch3dS" />
+  <Var name="pitch3dV" expression="#pitch3dV*#pitch3dC-(29.8576966*#pitch3dV+1151.1906573*#pitch3dD)*#pitch3dS" />
   <Var name="gazeXD" expression="#gazeX-(#tX*0.23+(#tX-#yaw3d)*0.28)" />
   <Var name="gazeXE" expression="pow(2.718281828,0-33.9292007*#dt3d)*not(#aod)" />
   <Var name="gazeXC" expression="cos(16.4326619*#dt3d)*#gazeXE" />
@@ -643,10 +635,14 @@
   <Var name="lift" expression="(#pitch3d)+#liftD*#liftC+(#liftV+9.1860169*#liftD)*#liftS" />
   <Var name="liftV" expression="#liftV*#liftC-(9.1860169*#liftV+456.3705075*#liftD)*#liftS" />
   <Var name="lagHair3d" expression="#hair-#yaw3d" />
-  <Var name="track3d" expression="int(#tX*90)+200*int(#tY*90)">
-    <Trigger condition="not(#aod)">
-      <FrameRateCommand rate="60" />
-      <FrameRateCommand rate="12" delay="750" delayCondition="not(#aod)*not(#grab)*not(#waking)*not(#active)" />
+  <Var name="trackingStep" expression="max(abs(#tX-#lastTX),abs(#tY-#lastTY))" />
+  <Var name="lastTX" expression="#tX" />
+  <Var name="lastTY" expression="#tY" />
+  <Var name="boostLeft" expression="ifelse(#aod,0,lt(0.0007,#trackingStep),380,max(0,#boostLeft-#motionDt))" />
+  <Var name="motionBoost" expression="lt(0,#boostLeft)">
+    <Trigger>
+      <FrameRateCommand rate="60" condition="#motionBoost" />
+      <FrameRateCommand rate="12" condition="not(#aod)*not(#grab)*not(#lightHeld)*not(#waking)*not(#pulse)*not(#blkOn3d)*not(#active)*not(#motionBoost)" />
     </Trigger>
   </Var>
   <Var name="tapBounce3d" expression="#liveWave*#air" />
@@ -655,7 +651,7 @@
   <Var name="earBendR3d" expression="((#actEnv3d*#isWinkR3d*0.46)+#earSleep3d+#earFlick3d+#tapBounce3d*0.24*#cfgSwayGain+max(0-0.44,min(0.44,#lagEarR3d))*0.40*#cfgSwayGain)*#air" />
   <Var name="earBendL3d" expression="(0-(#actEnv3d*#isWinkL3d*0.46)-#earSleep3d-#earFlick3d-#tapBounce3d*0.24*#cfgSwayGain+max(0-0.44,min(0.44,#lagEarL3d))*0.40*#cfgSwayGain)*#air" />
   <Var name="fringeSway3d" expression="(max(0-0.40,min(0.40,#lagHair3d))*0.60+#pullX3d*0.22+#tapBounce3d*0.28)*#cfgSwayGain*#air" />
-  <GLScene name="liveHeadGL" x="0" y="(#view_height-572)/2+0" w="904" h="572" frameRate="30" viewType="texture" bufferScale="2.0" transparent="false" layerType="bottom" depthFormat="depth24" visibility="not(#aod)*lt(#dim,1)">
+  <GLScene name="liveHeadGL" x="0" y="(#view_height-572)/2+0" w="904" h="572" frameRate="60" viewType="texture" bufferScale="1.0" transparent="false" layerType="bottom" depthFormat="depth24" visibility="not(#aod)*lt(#dim,1)">
     <Camera name="cam" fov="60" nearClip="0.1" farClip="100" eye="0,0,3" center="0,0,0" up="0,1,0" />
     <Shader name="lidPaint" vertex="shaders/lid.vert" fragment="shaders/lid.frag" />
     <Shader name="skyPaint" vertex="shaders/sky.vert" fragment="shaders/sky.frag" />
@@ -769,31 +765,20 @@
     <Primitive name="part00" glb="mesh-00.glb" />
     <Primitive name="part01" glb="mesh-01.glb" />
     <Primitive name="part02" glb="mesh-02.glb" />
-    <Primitive name="part03" glb="mesh-03.glb" />
-    <Primitive name="part04" glb="mesh-04.glb" />
-    <Primitive name="part05" glb="mesh-05.glb" />
     <Primitive name="part06" glb="mesh-06.glb" />
     <Primitive name="part07" glb="mesh-07.glb" />
     <Primitive name="part08" glb="mesh-08.glb" />
     <Primitive name="part09" glb="mesh-09.glb" />
-    <Primitive name="part10" glb="mesh-10.glb" />
-    <Primitive name="part11" glb="mesh-11.glb" />
     <Primitive name="part12" glb="mesh-12.glb" />
-    <Primitive name="part13" glb="mesh-13.glb" />
     <Primitive name="part14" glb="mesh-14.glb" />
     <Primitive name="part15" glb="mesh-15.glb" />
     <Primitive name="part16" glb="mesh-16.glb" />
     <Primitive name="part17" glb="mesh-17.glb" />
-    <Primitive name="part18" glb="mesh-18.glb" />
     <Primitive name="part19" glb="mesh-19.glb" />
     <Primitive name="part20" glb="mesh-20.glb" />
     <RenderPass name="mainPass">
       <Painter material="sky" primitive="bgQuad" />
       <Painter material="toonBody" primitive="part09" />
-      <Painter material="toonBody" primitive="part10" />
-      <Painter material="toonBody" primitive="part11" />
-      <Painter material="toonBody" primitive="part13" />
-      <Painter material="toonBody" primitive="part18" />
       <Painter material="earR" primitive="part07" />
       <Painter material="earL" primitive="part08" />
       <Painter material="fringe" primitive="part12" />
@@ -804,9 +789,6 @@
       <Painter material="lidL" primitive="part19" />
       <Painter material="lidR" primitive="part20" />
       <Painter material="inkBody" primitive="part00" />
-      <Painter material="inkBody" primitive="part03" />
-      <Painter material="inkBody" primitive="part04" />
-      <Painter material="inkBody" primitive="part05" />
       <Painter material="inkEarR" primitive="part01" />
       <Painter material="inkEarL" primitive="part02" />
       <Painter material="inkFringe" primitive="part06" />

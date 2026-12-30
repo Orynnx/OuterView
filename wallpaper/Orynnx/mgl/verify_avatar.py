@@ -13,6 +13,8 @@ def check():
         root=ET.fromstring(z.read('manifest.xml'))
         config=ET.fromstring(z.read('var_config.xml'))
         assert config.find("SeekBar[@name='cfgGyro']").get("to")=="3"
+        assert root.find("GLScene").get("frameRate")=="60"
+        assert config.find("SeekBar[@name='cfgRing']").get("default")=="2"
         assert all(p.get("glb") in z.namelist() for p in root.findall(".//Primitive"))
     for t in root.iter("Trigger"):
         for c in t.findall("GLCommand"):
@@ -28,6 +30,29 @@ def check():
         for _ in range(n):sim.tick(17)
     advance(20)
 
+    # Ring centre, protection clearance, and maximum stroke extent.
+    for mode in range(5):
+        v["cfgRing"]=mode
+        for arc in root.findall("Arc"):
+            x,y=sim.ev(arc.get("x")),sim.ev(arc.get("y"))
+            assert x==146 and y in (147,425)
+            r=sim.ev(arc.get("w"))/2
+            assert r==148+mode*4==sim.ev(arc.get("h"))/2
+            assert r-2>=146 and x+r+2<=312
+            assert abs(y-286)-r*math.sin(math.radians(42))-2>25
+    v.update(cfgRing=2,ovGravityX=3)
+    for step in range(1,12):
+        sim.tick(17)
+        if step==1:
+            assert v["motionBoost"] and sim.fps==60
+        if v["yaw3d"]>.5*.56*math.tanh(3*1.7/9.81):
+            print("half turn by",step*17,"ms")
+            break
+    assert step<=5
+    v.update(ovGravityX=0)
+    sim.switch("init")
+    advance(42)
+    assert not v["motionBoost"]
     angles=[]
     for mode in (0,1,2,3):
         v.update(cfgGyro=mode,ovGravityX=0,ovGravityZ=0)

@@ -25,7 +25,7 @@ The original [Credex account dashboard](demo/credex-account/README.md) follows t
 
 ![Credex preview with demonstration data](demo/credex-account/preview.png)
 
-About checks this repository's latest stable GitHub Release. Local `-dev` builds can upgrade to the matching stable version. Release APKs use `OuterView-X.Y.Z.apk` and the existing signing identity. Previously distributed 3.0.0-dev APKs need a manual upgrade to this fixed version. Rear app packages do not update automatically; import the new package when available.
+OuterView checks this repository's latest stable GitHub Release in the background at startup. When a newer version is available, the home screen shows it next to About & Updates. Open About to retry a check, download the APK and verify it before installation. Local `-dev` builds can upgrade to the matching stable version. Release APKs use `OuterView-X.Y.Z.apk` and the existing signing identity. Previously distributed 3.0.0-dev APKs need a manual upgrade to this fixed version. Rear app packages do not update automatically; import the new package when available.
 
 ## Build
 

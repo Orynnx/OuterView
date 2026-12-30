@@ -54,6 +54,7 @@ import top.yukonga.miuix.kmp.basic.Button
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -94,7 +95,7 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
 @Composable
-internal fun FunCardManagerApp(active: Boolean, resumeTick: Int) {
+internal fun FunCardManagerApp(active: Boolean, resumeTick: Int, onBusy: (Boolean) -> Unit) {
     val context = LocalContext.current
     val manager = remember(context) { RearCardManager.create(context) }
     val scope = rememberCoroutineScope()
@@ -149,6 +150,7 @@ internal fun FunCardManagerApp(active: Boolean, resumeTick: Int) {
             } finally {
                 if (completed) initialLoading = false
                 refreshing = false
+                if (org.orynnx.outerview.BuildConfig.DEBUG) android.util.Log.d("OuterView-Tabs", "CARDS read complete")
             }
         }
     }
@@ -183,7 +185,7 @@ internal fun FunCardManagerApp(active: Boolean, resumeTick: Int) {
         pendingImport = null
         replacementTargetId = null
         runAction(target?.cardId ?: "import") {
-            if (target == null) manager.importAndInstall(preview.token)
+            if (target == null) manager.importAndInstall(preview.token, preview.suggestedName)
             else manager.replaceAndInstall(target.cardId, preview.token)
         }
     }
@@ -237,10 +239,9 @@ internal fun FunCardManagerApp(active: Boolean, resumeTick: Int) {
         }
     }
 
-    LaunchedEffect(active, resumeTick) {
-        if (active && resumeTick > 0) {
-            refresh()
-        }
+    SideEffect { onBusy(workingKey != null) }
+    LaunchedEffect(resumeTick) {
+        if (resumeTick > 0) refresh()
     }
     DisposableEffect(context) {
         var refreshJob: Job? = null
@@ -281,9 +282,7 @@ internal fun FunCardManagerApp(active: Boolean, resumeTick: Int) {
     Scaffold(
         topBar = {
             SmallTopAppBar(
-                navigationIconPadding = 8.dp,
                 actionIconPadding = 8.dp,
-                navigationIcon = { org.orynnx.outerview.BackButton() },
                 title = "助手卡片",
                 actions = {
                     IconButton(
@@ -421,6 +420,9 @@ internal fun FunCardManagerApp(active: Boolean, resumeTick: Int) {
                 version = preview.templateVersion,
                 findings = preview.findings,
                 replacing = replacementTarget?.displayName,
+                onRename = if (replacementTarget == null) {
+                    { name -> pendingImport = preview.copy(suggestedName = name) }
+                } else null,
                 onDismiss = {
                     manager.discardImport(preview.token)
                     pendingImport = null

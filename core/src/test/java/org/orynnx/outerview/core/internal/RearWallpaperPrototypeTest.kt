@@ -160,6 +160,27 @@ class RearWallpaperPrototypeTest {
     }
 
     @Test
+    fun `applied wallpaper retains ownership when Theme Manager mirrors its metadata`() {
+        val runtime = Files.createTempDirectory("outerview-applied").toFile().resolve("0/rearScreen")
+        val original = record()
+        val dir = ManagedRearWallpaperPaths.resourceDirectory(runtime, original.resId, original.applyId)
+        assertTrue(dir.mkdirs())
+        val mirror = "/storage/emulated/0/Android/data/com.android.thememanager/" +
+            "files/MIUI/theme/.data/meta/rearscreen/${original.resId}.mrm"
+        val applied = original.copy(resLocalPath = dir.resolve("wallpaper.mrc").path, metaPath = mirror)
+        assertFalse(ManagedRearWallpaperPaths.isManagedResource(runtime, applied))
+        dir.resolve("wallpaper.mrc").writeText("archive")
+        dir.resolve("metadata.mrm").writeText("{}")
+        assertTrue(ManagedRearWallpaperPaths.isManagedResource(runtime, applied))
+        assertFalse(ManagedRearWallpaperPaths.isManagedResource(runtime, applied.copy(
+            metaPath = mirror.replace("/0/", "/10/"),
+        )))
+        assertFalse(ManagedRearWallpaperPaths.isManagedResource(runtime, applied.copy(
+            metaPath = mirror.replace(original.resId, "outerview_wallpaper_other"),
+        )))
+    }
+
+    @Test
     fun `managed ownership rejects a symlinked resource directory`() {
         val record = record().copy(
             resId = "outerview_wallpaper_symlink",

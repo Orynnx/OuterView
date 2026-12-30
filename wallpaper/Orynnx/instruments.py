@@ -27,17 +27,27 @@ def build_icons(art):
     im.resize((32,32),Image.Resampling.LANCZOS).save(art/'walk.png')
 
 
-def instruments(root):
+def instruments(root, *, adjustable_rings=False):
+    # Fitted centres on the 904x572 system preview. The case lip varies by accessory.
+    x, ys, diameter, power_x = LENS_X, LENS_Y, RADIUS*2, POWER_X
+    sweep_max, charge_start, walk_start = ARC_SWEEP, CHARGE_ANGLE, WALK_ANGLE
+    if adjustable_rings:
+        el(root,'Var',name='cfgRing',expression='2',const='true')
+        x, ys = 146, (147,425)
+        diameter = '296+8*min(4,max(0,#cfgRing))'
+        sweep_max, charge_start, walk_start = 84,-42,-42
+        power_x = 256
+
     def arc(idx,angle,sweep,color,opacity,weight,visibility):
-        el(root,'Arc',x=LENS_X,y=Y0+str(LENS_Y[idx]),w=RADIUS*2,h=RADIUS*2,
-           startAngle=angle,sweep=sweep,weight=weight,cap='round',strokeColor=color,
+        el(root,'Arc',x=x,y=Y0+str(ys[idx]),w=diameter,h=diameter,
+           startAngle=angle,sweep=sweep,weight=4 if adjustable_rings else weight,cap='round',strokeColor=color,
            alpha=opacity,visibility=visibility)
 
     # Both arcs have open ends at the narrowest part of the glass. At 100%
     # they remain clear of the percentage, even with the charging indicator.
     el(root,'Var',name='level',expression='min(100,max(0,int(#battery_level)))')
-    el(root,'Var',name='batterySweep',expression=f'{ARC_SWEEP}*#level/100')
-    el(root,'Var',name='walkSweep',expression=f'{ARC_SWEEP}*min(1,max(0,#ovSteps)/max(1,#ovGoal))')
+    el(root,'Var',name='batterySweep',expression=f'{sweep_max}*#level/100')
+    el(root,'Var',name='walkSweep',expression=f'{sweep_max}*min(1,max(0,#ovSteps)/max(1,#ovGoal))')
     goal='#hasSteps*lt(0,#ovGoal)'
     for dark in (False,True):
         factor='#dim' if dark else '(1-#dim)'
@@ -46,21 +56,21 @@ def instruments(root):
         normal='#FFB8C9DD' if dark else INK
         low='#FFFF998B'
         strength=153 if dark else 255
-        arc(0,CHARGE_ANGLE,ARC_SWEEP,track,f'38*{factor}',3.5,1)
+        arc(0,charge_start,sweep_max,track,f'38*{factor}',3.5,1)
         for color,condition in [(normal,'not(#connected)*not(lt(#level,20))'),
                                 (low,'not(#connected)*lt(#level,20)'), (charge,'#connected')]:
-            arc(0,CHARGE_ANGLE,'#batterySweep',color,f'{strength}*{factor}',3.5,'lt(0,#level)*'+condition)
-        arc(1,WALK_ANGLE,ARC_SWEEP,track,f'32*{factor}',3.5,goal)
-        arc(1,WALK_ANGLE,'#walkSweep','#FFA1AFBF' if dark else INK,
+            arc(0,charge_start,'#batterySweep',color,f'{strength}*{factor}',3.5,'lt(0,#level)*'+condition)
+        arc(1,walk_start,sweep_max,track,f'32*{factor}',3.5,goal)
+        arc(1,walk_start,'#walkSweep','#FFA1AFBF' if dark else INK,
             f'{strength}*{factor}',3.5,goal+'*lt(0,#ovSteps)')
-        el(root,'Text',x=f'{POWER_X}+8*#connected',y=Y0+str(MID),align='center',alignV='center',
+        el(root,'Text',x=f'{power_x}+8*#connected',y=Y0+str(MID),align='center',alignV='center',
            size=20,bold='true',color=track,textExp="int(#level)+'%'",alpha=f'{215 if dark else 255}*{factor}')
         el(root,'Image',src='bolt_'+('night' if dark else 'day')+'.png',
-           x=f'{POWER_X-36}+ifelse(lt(#level,10),12,lt(#level,100),6,0)',y=Y0+str(MID-9),
+           x=f'{power_x-36}+ifelse(lt(#level,10),12,lt(#level,100),6,0)',y=Y0+str(MID-9),
            w=13,h=18,alpha=f'255*{factor}',visibility='#connected')
 
     # A single moving highlight follows the measured progress, never a false fill.
-    arc(0,f'0{CHARGE_ANGLE}+max(0,#batterySweep-12)*#powerEase','min(12,#batterySweep)',
+    arc(0,f'0{charge_start}+max(0,#batterySweep-12)*#powerEase','min(12,#batterySweep)',
         '#FFFFEBB5','255*sin(#powerPhase*3.1415926)*(1-#trace)',3.5,'#pulse*lt(0,#level)')
 
     def text(x,y,alpha,size,extra,color=INK,align='left'):

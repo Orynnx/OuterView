@@ -1,6 +1,7 @@
 package org.orynnx.outerview.hook
 
 import android.app.Application
+import android.content.res.Configuration
 import android.os.FileObserver
 import android.os.Process
 import android.system.Os
@@ -27,8 +28,13 @@ class ThemeWallpaperSyncHook : YukiBaseHooker() {
         private const val THEME_PACKAGE = "com.android.thememanager"
         private const val MANAGED_PREFIX = "outerview_wallpaper_"
         private const val MAX_RUNTIME_BYTES = 8L * 1024L * 1024L
-        private val MANAGED_WALLPAPER_PATH = Regex(
-            "/data/system/theme_magic/users/[0-9]+/rearScreen/outerview_wallpaper_[^/]+/wallpaper[.]mrc"
+        private val MANAGED_PREVIEW = Regex(
+            "/data/system/theme_magic/users/[0-9]+/rearScreen/outerview_wallpaper_[a-z0-9_]+/wallpaper[.]mrc|" +
+                "/data/system/theme/rearScreen(?:White)?/rearscreen_outerview_wallpaper_[a-z0-9_]+_[0-9]+[.]mrc|" +
+                "/data/system/theme_magic/users/[0-9]+/rearScreenAiApp_Theme/outerview_ai_[0-9a-f]{32}/rearScreen[.]mrc"
+        )
+        private val MANAGED_SCREENSHOT = Regex(
+            "/data/system/theme_magic/users/[0-9]+/rearScreen/outerview_wallpaper_[a-z0-9_]+/rearScreenScreenshot"
         )
         private val LIST_ACTIVITIES = listOf(
             "com.rearScreen.RearScreenNewListActivity",
@@ -42,6 +48,7 @@ class ThemeWallpaperSyncHook : YukiBaseHooker() {
         Thread(task, "OuterView-WallpaperSync")
     }
     @Volatile private var hostLoader: ClassLoader? = null
+    private var themeApplication: Application? = null
     private var runtimeObserver: FileObserver? = null
 
     override fun onHook() {
@@ -52,6 +59,7 @@ class ThemeWallpaperSyncHook : YukiBaseHooker() {
             }.hook().after {
                 if (Application.getProcessName() != THEME_PACKAGE) return@after
                 hostLoader = instance.javaClass.classLoader ?: return@after
+                themeApplication = instance as? Application
                 startRuntimeObserver()
                 scheduleSync("app-start")
             }
@@ -78,10 +86,32 @@ class ThemeWallpaperSyncHook : YukiBaseHooker() {
                     parameterCount = 1
                 }.hook().after {
                     val root = instance
-                    runCatching { fixWallpaperPreviewScale(root) }
+                    runCatching { fitPreviewToContainer(root) }
                         .onFailure { YLog.warn("[$TAG] preview scale fix failed", it) }
                 }
             }.onFailure { YLog.warn("[$TAG] setupScale hook unavailable", it) }
+
+            // The settings carousel uses a JPEG from the last application. Older
+            // snapshots already contain the crop, even when their dimensions are correct.
+            runCatching {
+                "com.rearScreen.bean.mamlEdit.RearScreenBackgroundBean".toClass().resolve().firstMethod {
+                    name = "updateToPhoto"
+                    parameterCount = 1
+                }.hook().before {
+                    val path = args[0] as? String ?: return@before
+                    if (!MANAGED_SCREENSHOT.matches(path)) return@before
+                    val dir = File(path).parentFile ?: return@before
+                    val night = themeApplication?.resources?.configuration?.uiMode
+                        ?.and(Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+                    val light = dir.resolve("preview_rearscreen_0.png")
+                    val dark = dir.resolve("preview_rearscreen_dark_0.png")
+                    val preview = if (night && dark.isFile) dark else light
+                    if (preview.isFile && preview.canonicalFile == preview) {
+                        args[0] = preview.path
+                        YLog.info("[$TAG] using packaged wallpaper preview for settings")
+                    }
+                }
+            }.onFailure { YLog.warn("[$TAG] settings preview hook unavailable", it) }
         }
     }
 
@@ -104,13 +134,13 @@ class ThemeWallpaperSyncHook : YukiBaseHooker() {
         }.onFailure { YLog.warn("[$TAG] failed to watch runtime.json", it) }
     }
 
-    private fun fixWallpaperPreviewScale(root: Any) {
+    private fun fitPreviewToContainer(root: Any) {
         val type = root.javaClass
         val screenContext = type.getMethod("getContext").invoke(root) ?: return
         val resourceManager = screenContext.javaClass.getField("mResourceManager").get(screenContext) ?: return
         val loader = resourceManager.javaClass.getMethod("getResourceLoader").invoke(resourceManager) ?: return
         val path = loader.javaClass.getMethod("getResourcePath").invoke(loader) as? String ?: return
-        if (!MANAGED_WALLPAPER_PATH.matches(path)) return
+        if (!MANAGED_PREVIEW.matches(path)) return
 
         fun field(name: String) = generateSequence<Class<*>>(type) { it.superclass }
             .firstNotNullOf { runCatching { it.getDeclaredField(name) }.getOrNull() }
@@ -124,9 +154,17 @@ class ThemeWallpaperSyncHook : YukiBaseHooker() {
         val defaultW = field("mDefaultScreenWidth").getInt(root)
         val targetWField = field("mTargetScreenWidth")
         val currentTargetW = targetWField.getInt(root)
-        if (defaultW <= 0 || currentTargetW <= viewWidth) return
+        if (defaultW <= 0) return
+        // A preview can be smaller or larger than the host display. Use the
+        // container dimensions for either direction, including applied snapshots.
 
-        val fitScale = viewWidth.toFloat() / defaultW.toFloat()
+        val rawW = field("mRawWidth").getInt(root)
+        val rawH = field("mRawHeight").getInt(root)
+        val fitScale = if (rawW > 0 && rawH > 0) {
+            minOf(viewWidth.toFloat() / rawW, viewHeight.toFloat() / rawH)
+        } else {
+            viewWidth.toFloat() / defaultW
+        }
         val defaultDensity = field("mDefaultResourceDensity").getInt(root)
         val targetDensity = (defaultDensity * fitScale).roundToInt().coerceAtLeast(1)
 
@@ -137,11 +175,9 @@ class ThemeWallpaperSyncHook : YukiBaseHooker() {
         resourceManager.javaClass.getMethod("setTargetDensity", Int::class.javaPrimitiveType)
             .invoke(resourceManager, targetDensity)
 
-        val rawW = field("mRawWidth").getInt(root)
-        val rawH = field("mRawHeight").getInt(root)
         field("mWidth").setFloat(root, (rawW * fitScale).roundToInt().toFloat())
         field("mHeight").setFloat(root, (rawH * fitScale).roundToInt().toFloat())
-        YLog.info("[$TAG] scaled preview ${viewWidth}x${viewHeight} (was $currentTargetW) defaultW=$defaultW scale=$fitScale")
+        YLog.info("[$TAG] scaled preview ${viewWidth}x${viewHeight} (was $currentTargetW) defaultW=$defaultW scale=$fitScale snapshot=${path.startsWith("/data/system/theme/")}")
     }
 
     private fun scheduleSync(reason: String) {
