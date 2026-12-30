@@ -6,7 +6,7 @@ Features:
       #backDX/#backDY parallax) followed by the real-time MGL2 3D Orynnx head
       (all 21 split parts from the official gltfpack GLB, including all 7
       Contour #1E2141 inverted-hull ink outlines, linear->sRGB toon shading,
-      independent left/right flat cel eyes with smooth eyelid blink/smile
+      independent indexed irises from the original atlas with smooth eyelid blink/smile
       transitions, independent eyebrows, animated ear folds & bangs sway,
       official orynnx.org/about/ 2D cheekPull mask + tanh soft clamp +
       ink-shell back-off + underdamped spring rebound, and responsive YXZ
@@ -37,10 +37,10 @@ from PIL import Image  # noqa: E402
 from bindings import binders  # noqa: E402
 from layout import glass_states  # noqa: E402
 import make as legacy_make  # noqa: E402
-import simulate as sim  # noqa: E402
+
 
 INK_BODY = (0, 3, 4, 5)          # Ink_outline, Cheek_fan_R/L, Rear_swept_coat
-TOON_BODY = (9, 10, 11, 13, 18, 19, 20)  # Cheek_fan, Rear_coat, Skull, Nose, Lids
+TOON_BODY = (9, 10, 11, 13, 18)  # Cheek_fan, Rear_coat, Skull, Nose, Lids
 EAR_R, INK_EAR_R = 7, 1          # Screen-left (-X) Pinna_R
 EAR_L, INK_EAR_L = 8, 2          # Screen-right (+X) Pinna_L
 FRINGE, INK_FRINGE = 12, 6       # Bangs
@@ -54,7 +54,7 @@ SHADERS = (
     "paint.vert", "paint.frag",
     "part.vert",
     "brow.vert",
-    "eye.vert", "eye.frag",
+    "eye.vert", "eye.frag", "lid.vert", "lid.frag",
 )
 
 GL_NAME = "liveHeadGL"
@@ -131,11 +131,17 @@ def write_bg_quad_glb(path):
     )
 
 
+def projection(m):
+    # Three.js Euler YXZ, projected orthographically in the vertex shader.
+    for k,offset in zip("XYZ",("#posX3d","#posY3d","0")):
+        uniform(m,k,"float4",f"#r{k}0,#r{k}1,#r{k}2,{offset}")
+
+
 def live_uniforms(material, include_pull=True):
-    uniform(material, "uMotion", "float4", "#gravX,#gravY,#posX3d,#posY3d")
+    projection(material)
     if include_pull:
         uniform(material, "uPull", "float4", "#pullX3d,#pullY3d,#s3d,#liveWave*#air")
-    uniform(material, "uRot", "float4", "cos(#yaw3d),sin(#yaw3d),cos(#pitch3d),sin(#pitch3d)")
+
     uniform(material, "uRoll", "float4", "cos(#roll3d),sin(#roll3d),#cfgInk,#cfgBlushVal")
 
 
@@ -145,7 +151,7 @@ def inject_avatar_physics(root):
     def var(name, expr):
         el(root, "Var", name=name, expression=expr)
 
-    # Interactive settings variables (live in-wallpaper panel).
+    # Defaults correspond to the native editor's var_config.xml.
     for name, val in (
         ("cfgOpen", "0"),
         ("cfgGyro", "1"),       # 0=low(0.55x) 1=mid(1.0x) 2=high(1.45x) 3=off(0)
@@ -161,36 +167,49 @@ def inject_avatar_physics(root):
 
     var("cfgGyroGain", "ifelse(eq(#cfgGyro,0),0.55,eq(#cfgGyro,1),1,eq(#cfgGyro,2),1.45,0)")
     var("cfgBlushVal", "ifelse(eq(#cfgBlush,0),0,eq(#cfgBlush,1),0.6,eq(#cfgBlush,2),1,1.5)")
-    # Perceptual log-curve gain: cfgSway=0 -> 0.25x, 6 -> 1.73x, 10 -> 6.27x.
-    var("cfgSwayGain", "0.25*pow(1.38,#cfgSway)")
+    # Level 4 follows the website curve at unit gain.
+    var("cfgSwayGain", "pow(1.38,#cfgSway-4)")
 
-    for name in ("dragY3d", "relX3d", "relY3d", "sleepT3d", "gravBaseX3d", "gravBaseZ3d",
-                 "lagYawPrev3d", "lagYawImp3d", "lagYawT3d"):
+    for name in ("dragY3d", "relX3d", "relY3d", "sleepT3d"):
         el(root, "Var", name=name, expression="0", const="true")
-    # Start gravCal3d at 1 so gravReady3d always begins at 0 on XML parse;
-    # init/resume/play/exitAod clear it to 0 to guarantee a fresh 0->1 trigger edge.
-    el(root, "Var", name="gravCal3d", expression="1", const="true")
 
-    # Wake-up gravity calibration: latch the very first valid gravity sample
-    # after init / resume / exitAod as the neutral center (0,0), so holding
-    # the phone at any comfortable angle looks straight at the user!
-    grav_ready = el(
-        root, "Var", name="gravReady3d",
-        expression="lt(0.04,abs(#ovGravityX)+abs(#ovGravityY)+abs(#ovGravityZ))*not(#gravCal3d)*not(#aod)"
-    )
-    lat = el(grav_ready, "Trigger", condition="#gravReady3d")
-    el(lat, "VariableCommand", name="gravBaseX3d", expression="#ovGravityX/9.81")
-    el(lat, "VariableCommand", name="gravBaseZ3d", expression="#ovGravityZ/9.81")
-    el(lat, "VariableCommand", name="gravCal3d", expression="1")
+    # All layers read one filtered vector. Place the state updates ahead of
+    # gravX/Y, after the raw sensor validity check, in MAML evaluation order.
+    gravity = root.find("Var[@name='gravX']")
+    at = list(root).index(gravity)
+    for name in ("cfgGyro", "cfgAutoCal", "cfgGyroGain"):
+        node = root.find(f"Var[@name='{name}']")
+        root.remove(node)
+        root.insert(at, node)
+        at += 1
 
-    # Rewire base gravX/gravY (used by sky, glass, head, eyes, ears, fringe)
-    # to be RELATIVE to the latched wake-up pose (clamped to [-1, 1]) and
-    # scaled by cfgGyroGain (without affecting raw gravBaseX3d/Z3d storage).
-    for node in root.findall("Var"):
-        if node.attrib.get("name") == "gravX":
-            node.attrib["expression"] = "#gravOn*max(0-1,min(1,(#ovGravityX/9.81-#gravBaseX3d)*#cfgGyroGain))"
-        elif node.attrib.get("name") == "gravY":
-            node.attrib["expression"] = "#gravOn*max(0-1,min(1,(#ovGravityZ/9.81-#gravBaseZ3d)*#cfgGyroGain))"
+    def motion(name, expression):
+        nonlocal at
+        root.insert(at, ET.Element("Var", name=name, expression=expression))
+        at += 1
+
+    motion("trackingOn", "#gravOn*not(#aod)*not(eq(#cfgGyro,3))")
+    motion("newPose", "not(#lastTracking)*#trackingOn")
+    motion("lastTracking", "#trackingOn")
+    motion("motionDt", "max(0,min(120,#time_sys-#motionTime))")
+    motion("motionTime", "#time_sys")
+    # 65 ms low-pass, independent of the current animation frame rate.
+    motion("followK", "ifelse(#newPose,1,1-pow(2.718281828,0-#motionDt/65))")
+    for axis in "XZ":
+        motion("smooth"+axis, f"#smooth{axis}+(#ovGravity{axis}/9.81-#smooth{axis})*#followK")
+    # Measure displacement from a stationary anchor so slow pans accumulate.
+    motion("moved", "#newPose+#grab+not(#trackingOn)+lt(0.012,max(abs(#smoothX-#anchorX),abs(#smoothZ-#anchorZ)))")
+    for axis in "XZ":
+        motion("anchor"+axis, f"ifelse(#moved,#smooth{axis},#anchor{axis})")
+    motion("stillMs", "ifelse(#moved,0,min(5000,#stillMs+#motionDt))")
+    motion("centerK", "ifelse(#newPose,1,lt(950,#stillMs)*(1-pow(2.718281828,0-#motionDt/440)))")
+    for axis, output in (("X","gravX"),("Z","gravY")):
+        motion("base"+axis, f"#cfgAutoCal*(#base{axis}+(#smooth{axis}-#base{axis})*#centerK)")
+        motion("delta"+axis, f"#smooth{axis}-#base{axis}")
+        # Continuous dead zone before sensitivity gain suppresses hand tremor.
+        d = "#delta"+axis
+        root.find(f"Var[@name='{output}']").set("expression",
+            f"#trackingOn*max(0-1,min(1,(max(0,{d}-0.006)+min(0,{d}+0.006))*#cfgGyroGain))")
 
     for btn in root.findall("Button"):
         bname = btn.attrib.get("name")
@@ -258,58 +277,100 @@ def inject_avatar_physics(root):
     el(bt, "FrameRateCommand", rate="12", delay="280",
        delayCondition="not(#aod)*eq(#progress,0)*not(#pulse)*not(#grab)*not(#lightHeld)*not(#waking)")
     var("blink3d", "#cfgBlink*ifelse(lt(#blkT3d,1),sin(3.14159265*#blkT3d)*sin(3.14159265*#blkT3d),0)")
-    # Independent left/right eye closure (R = screen left mesh-15, L = screen right mesh-14).
-    var("joyEnvR3d", "min(1,max(#blink3d,max(#sleepEnv3d,max(#actEnv3d*(#isHappy3d+#isWinkR3d),#actEnv3d*#isPout3d*0.32))))")
-    var("joyEnvL3d", "min(1,max(#blink3d,max(#sleepEnv3d,max(#actEnv3d*(#isHappy3d+#isWinkL3d),#actEnv3d*#isPout3d*0.32))))")
+    # avatar-rig.js Spring.step, integrated analytically for variable MAML frame times.
+    from math import tau, sqrt
+    var("dt3d","min(0.25,max(0,(#time_sys-#prev3d)/1000))")
+    var("prev3d","#time_sys")
+    def spring(k, target, freq, damp):
+        w=tau*freq
+        a=w*damp
+        b=w*sqrt(1-damp*damp)
+        var(k+"D",f"#{k}-({target})")
+        var(k+"E",f"pow(2.718281828,0-{a:.7f}*#dt3d)*not(#aod)")
+        var(k+"C",f"cos({b:.7f}*#dt3d)*#{k}E")
+        var(k+"S",f"sin({b:.7f}*#dt3d)*#{k}E/{b:.7f}")
+        var(k,f"({target})+#{k}D*#{k}C+(#{k}V+{a:.7f}*#{k}D)*#{k}S")
+        var(k+"V",f"#{k}V*#{k}C-({a:.7f}*#{k}V+{w*w:.7f}*#{k}D)*#{k}S")
 
-    # Slightly more sensitive gyro/gravity tracking (yaw +-35.5 deg, pitch +-22 deg).
-    var("gxC3d", "max(0-4,min(4,#gravX*2.3))")
-    var("gyC3d", "max(0-4,min(4,#gravY*2.7))")
-    var("yaw3d", "(0.62*sinh(#gxC3d)/cosh(#gxC3d)+#pullX3d*0.08)*#air")
-    var("pitch3d", "(0.38*sinh(#gyC3d)/cosh(#gyC3d)-#pullY3d*0.10+0.045*#actEnv3d*#isHappy3d)*#air")
-    var("curTilt3d", "#actEnv3d*#isCur3d*0.16")
-    var("winkTilt3d", "#actEnv3d*(#isWinkL3d-#isWinkR3d)*0.07")
-    var("roll3d", "(0-0.08*#yaw3d+0.04*#s3d*#grab+#curTilt3d+#winkTilt3d)*#air")
-    var("posX3d", "(0.07*#yaw3d+#pullX3d*0.10)*#air")
-    var("posY3d", "(#pullY3d*0.10)*#air")
-
-    # Official orynnx.org/about/ underdamped spring-lag secondary physics:
-    #   Ear_L/R: freq = 3.15 +/- 0.2 Hz, damping = 0.36 (clamp +-0.44, weight 0.57)
-    #   Hair_Front/Fork: freq = 2.8 Hz, damping = 0.38 (clamp +-0.40, weight 0.60)
-    # Zero idle self-sway: exp(-alpha*dt) decays cleanly to 0 when head is still.
-    var("lagDt3d", "min(1.5,max(0,(#time_sys-#lagYawT3d)/1000))")
-    var("lagEarR3d", "#lagYawImp3d*pow(2.718281828,0-6.67*#lagDt3d)*cos(17.3*#lagDt3d)")
-    var("lagEarL3d", "#lagYawImp3d*pow(2.718281828,0-7.58*#lagDt3d)*cos(19.6*#lagDt3d)")
-    var("lagHair3d", "#lagYawImp3d*pow(2.718281828,0-6.68*#lagDt3d)*cos(16.27*#lagDt3d)")
-    gx_step = el(root, "Var", name="gxStep3d", expression="int(#yaw3d*18)")
-    gt = el(gx_step, "Trigger", condition="not(#aod)")
-    el(gt, "VariableCommand", name="lagYawImp3d",
-       expression="max(0-0.85,min(0.85,#lagHair3d+(#lagYawPrev3d-#yaw3d)))")
-    el(gt, "VariableCommand", name="lagYawPrev3d", expression="#yaw3d")
-    el(gt, "VariableCommand", name="lagYawT3d", expression="#time_sys")
-    el(gt, "FrameRateCommand", rate="60")
-    el(gt, "FrameRateCommand", rate="12", delay="700",
-       delayCondition="not(#aod)*eq(#progress,0)*not(#pulse)*not(#grab)*not(#lightHeld)*not(#waking)")
+    for axis,scale,limit in (("X",1.7,.56),("Y",2.1,.34)):
+        var("t"+axis,f"{limit}*sinh(#grav{axis}*{scale})/cosh(#grav{axis}*{scale})*#air")
+    spring("yaw3d","#tX+#pullX3d*0.07",3.4,.83)
+    spring("pitch3d","#tY-#pullY3d*0.10",3.8,.83)
+    spring("gazeX","#tX*0.23+(#tX-#yaw3d)*0.28",6,.9)
+    spring("gazeY","#tY*0.32+(#tY-#pitch3d)*0.4",6,.9)
+    spring("squeeze","#grab",3.8,.76)
+    var("joy","min(1,max(0,#squeeze))")
+    var("happy","#actEnv3d*#isHappy3d")
+    var("pout","#actEnv3d*#isPout3d*0.68*(1-#joy)")
+    var("curious","#actEnv3d*#isCur3d*(1-#joy)")
+    var("roll3d","(0-0.075*#yaw3d+0.036*#s3d*#joy-0.052*#curious-0.055*#actEnv3d*(#isWinkL3d-#isWinkR3d))*#air")
+    var("posX3d","0.07*#yaw3d+#pullX3d*0.10")
+    var("posY3d","#pullY3d*0.10")
+    for k,angle in zip("xyz",("#pitch3d+0.045*#happy","#yaw3d","#roll3d")):
+        var("sn"+k,f"sin({angle})")
+        var("cs"+k,f"cos({angle})")
+    for axis,row in zip("XYZ",(
+        ("#csy*#csz+#sny*#snx*#snz","#sny*#snx*#csz-#csy*#snz","#sny*#csx"),
+        ("#csx*#snz","#csx*#csz","0-#snx"),
+        ("#csy*#snx*#snz-#sny*#csz","#sny*#snz+#csy*#snx*#csz","#csy*#csx"))):
+        for j,value in enumerate(row):
+            var(f"r{axis}{j}",value)
+    for side,sign,rate in (("L","1",3.35),("R","0-1",2.95)):
+        var("sm"+side,f"max(#actEnv3d*#isWink{side}3d,#happy+(1-#happy)*#joy*ifelse(eq(#s3d,{sign}),1,0.28))")
+        var("bl"+side,f"max(#blink3d,#sleepEnv3d)*(1-#sm{side})")
+        var("op"+side,f"(1-max(#blink3d,#sleepEnv3d))*(1-#sm{side})")
+        spring("ear"+side,"#yaw3d",rate,.36)
+        spring("tip"+side,"#ear"+side,rate+1.6,.48)
+        spring("nod"+side,"#pitch3d",rate+.3,.4)
+        var("lagEar"+side+"3d",f"#ear{side}-#yaw3d")
+    spring("hair","#yaw3d",2.8,.38)
+    spring("ends","#hair",4,.43)
+    spring("lift","#pitch3d",3.4,.43)
+    var("lagHair3d","#hair-#yaw3d")
+    gt=el(el(root,"Var",name="track3d",expression="int(#tX*90)+200*int(#tY*90)"),"Trigger",condition="not(#aod)")
+    el(gt,"FrameRateCommand",rate="60")
+    el(gt,"FrameRateCommand",rate="12",delay="750",delayCondition="not(#aod)*not(#grab)*not(#waking)*not(#active)")
 
     var("tapBounce3d", "#liveWave*#air")
     var("earFlick3d", "#actEnv3d*#isHappy3d*0.26*#cfgSwayGain*sin(#age*0.022)")
     var("earSleep3d", "#sleepEnv3d*0.14")
     # Positive earBendR3d folds screen-left ear outward; negative earBendL3d folds screen-right ear outward.
-    var("earBendR3d", "((#actEnv3d*#isWinkR3d*0.46)+#earSleep3d+#earFlick3d+#tapBounce3d*0.24*#cfgSwayGain+max(0-0.44,min(0.44,#lagEarR3d))*0.57*#cfgSwayGain)*#air")
-    var("earBendL3d", "(0-(#actEnv3d*#isWinkL3d*0.46)-#earSleep3d-#earFlick3d-#tapBounce3d*0.24*#cfgSwayGain+max(0-0.44,min(0.44,#lagEarL3d))*0.57*#cfgSwayGain)*#air")
+    var("earBendR3d", "((#actEnv3d*#isWinkR3d*0.46)+#earSleep3d+#earFlick3d+#tapBounce3d*0.24*#cfgSwayGain+max(0-0.44,min(0.44,#lagEarR3d))*0.40*#cfgSwayGain)*#air")
+    var("earBendL3d", "(0-(#actEnv3d*#isWinkL3d*0.46)-#earSleep3d-#earFlick3d-#tapBounce3d*0.24*#cfgSwayGain+max(0-0.44,min(0.44,#lagEarL3d))*0.40*#cfgSwayGain)*#air")
     var("fringeSway3d", "(max(0-0.40,min(0.40,#lagHair3d))*0.60+#pullX3d*0.22+#tapBounce3d*0.28)*#cfgSwayGain*#air")
 
-    # Independent eyebrows: lift on happy, asymmetric on curious, furrowed on pout/cheek drag.
-    var("dragAmt3d", "min(sqrt(#pullX3d*#pullX3d+#pullY3d*#pullY3d)*3.2,1)")
-    var("browYR3d", "(#actEnv3d*(#isHappy3d*0.11+#isCur3d*0.15-#isPout3d*0.09-#isWinkL3d*0.06)-#sleepEnv3d*0.05-#dragAmt3d*lt(0,#s3d)*0.05)*#air")
-    var("browYL3d", "(#actEnv3d*(#isHappy3d*0.11-#isCur3d*0.06-#isPout3d*0.09-#isWinkR3d*0.06)-#sleepEnv3d*0.05-#dragAmt3d*lt(#s3d,0)*0.05)*#air")
-    var("browTiltR3d", "(#actEnv3d*(#isHappy3d*0.14+#isCur3d*0.22-#isPout3d*0.26)-#dragAmt3d*0.10)*#air")
-    var("browTiltL3d", "(0-#actEnv3d*(#isHappy3d*0.14-#isCur3d*0.14-#isPout3d*0.26)+#dragAmt3d*0.10)*#air")
+
+
+def iris_table():
+    # MGL2 texture upload can crash under ARM translation. Embed the indexed
+    # atlas in GLSL, cropping the uniform sclera and keeping the original palette.
+    import numpy as np
+    im = Image.open(HERE/"parts/iris.png").convert("RGB").resize((128,128),Image.Resampling.NEAREST)
+    px = np.array(im)
+    palette = [im.getpixel((0,y)) for y in (0,127)]
+    palette += sorted(set(map(tuple,px.reshape(-1,3)))-set(palette))
+    assert len(palette)==7
+    idx = np.zeros((128,128),dtype=np.int64)
+    for i,c in enumerate(palette):
+        idx[(px==c).all(2)] = i
+    rows = idx[22:102,40:80].reshape(-1,10) @ (1 << (3*np.arange(10)))
+    colors = ",".join("vec3(%d,%d,%d)"%c for c in palette)
+    values = ",".join(str(x)+"u" for x in rows)
+    return f"const vec3 colors[7]=vec3[7]({colors});const uint rows[320]=uint[320]({values});"
 
 
 def compact_glsl(path):
     """Strip comments and excess whitespace for MGL2's shader loader."""
     raw = path.read_text(encoding="utf-8").replace("\r\n", "\n").splitlines()
+    if "ATLAS" in raw:
+        raw[raw.index("ATLAS")]=iris_table()
+    if any("PROJECT" in line for line in raw):
+        raw.insert(2,"uniform vec4 X;uniform vec4 Y;uniform vec4 Z;")
+        project = """vec4 h=vec4(p,1.);
+ vec3 r=vec3(dot(X,h),dot(Y,h),dot(Z,h));
+ vec2 xy=vec2(669.,423.)+68.*vec2(r.x,-r.y);
+ gl_Position=vec4(xy.x/452.-1.,1.-xy.y/286.,-r.z*.03,1.);"""
+        raw=[line.replace("PROJECT",project) for line in raw]
     lines = [line.split("//", 1)[0].strip() for line in raw]
     lines = [line for line in lines if line]
     assert lines[0] == "#version 300 es"
@@ -349,22 +410,22 @@ def patch_2d_and_attach_gl(root):
     for trig in ext.findall("Trigger"):
         action = trig.attrib.get("action")
         if action == "enterAod":
-            for k in ("dragY3d", "relX3d", "relY3d", "cfgOpen", "lagYawImp3d", "lagYawT3d"):
+            for k in ("dragY3d", "relX3d", "relY3d", "cfgOpen"):
                 el(trig, "VariableCommand", name=k, expression="0")
-            el(trig, "VariableCommand", name="gravCal3d", expression="1")
+            el(trig, "VariableCommand", name="lastTracking", expression="0")
             el(trig, "GLCommand", target=GL_NAME, command="scenePause",
                delay="730", delayCondition="#aod*eq(#progress,1)")
         elif action == "pause":
-            for k in ("dragY3d", "relX3d", "relY3d", "cfgOpen", "lagYawImp3d", "lagYawT3d"):
+            for k in ("dragY3d", "relX3d", "relY3d", "cfgOpen"):
                 el(trig, "VariableCommand", name=k, expression="0")
-            el(trig, "VariableCommand", name="gravCal3d", expression="1")
+            el(trig, "VariableCommand", name="lastTracking", expression="0")
             el(trig, "GLCommand", target=GL_NAME, command="scenePause")
         elif action in ("exitAod", "resume", "play"):
-            el(trig, "VariableCommand", name="gravCal3d", expression="0", condition="#cfgAutoCal")
+            el(trig, "VariableCommand", name="lastTracking", expression="0")
             el(trig, "GLCommand", target=GL_NAME, command="sceneResume",
                condition="not(#aod)")
         elif action == "init":
-            el(trig, "VariableCommand", name="gravCal3d", expression="0", condition="#cfgAutoCal")
+            el(trig, "VariableCommand", name="lastTracking", expression="0")
 
     # Apply #cfgHud visibility gating (all settings are edited natively via var_config.xml).
     for node in root:
@@ -388,7 +449,7 @@ def patch_2d_and_attach_gl(root):
         w="904",
         h="572",
         frameRate="30",
-        viewType="texture",
+        viewType="texture",bufferScale="2.0",
         transparent="false",
         layerType="bottom",
         depthFormat="depth24",
@@ -397,7 +458,9 @@ def patch_2d_and_attach_gl(root):
     el(gl, "Camera", name="cam", fov="60", nearClip="0.1", farClip="100",
        eye="0,0,3", center="0,0,0", up="0,1,0")
 
+
     for sname, vf, ff in (
+        ("lidPaint","shaders/lid.vert","shaders/lid.frag"),
         ("skyPaint", "shaders/sky.vert", "shaders/sky.frag"),
         ("inkPaint", "shaders/ink.vert", "shaders/ink.frag"),
         ("inkPartPaint", "shaders/ink_part.vert", "shaders/ink.frag"),
@@ -423,35 +486,41 @@ def patch_2d_and_attach_gl(root):
 
     # Animated ears & bangs (secondary pivot bending, locked outline shells)
     for mname, sh, cull, part_exp in (
-        ("earR", "partPaint", "none", "#earBendR3d,0,-1,0"),
-        ("inkEarR", "inkPartPaint", "back", "#earBendR3d,0,-1,0"),
-        ("earL", "partPaint", "none", "#earBendL3d,0,1,0"),
-        ("inkEarL", "inkPartPaint", "back", "#earBendL3d,0,1,0"),
-        ("fringe", "partPaint", "none", "0,#fringeSway3d,0,1"),
-        ("inkFringe", "inkPartPaint", "back", "0,#fringeSway3d,0,1"),
+        ("earR", "partPaint", "none", "#earBendR3d,0-1"),
+        ("inkEarR", "inkPartPaint", "back", "#earBendR3d,0-1"),
+        ("earL", "partPaint", "none", "#earBendL3d,1"),
+        ("inkEarL", "inkPartPaint", "back", "#earBendL3d,1"),
+        ("fringe", "partPaint", "none", "#fringeSway3d,0"),
+        ("inkFringe", "inkPartPaint", "back", "#fringeSway3d,0"),
     ):
         m = make_mat(mname, sh, cull)
-        live_uniforms(m)
-        uniform(m, "uPart", "float4", part_exp)
+        live_uniforms(m, not mname.startswith("ink"))
 
-    # Independent eyebrows (16=+X screen right, 17=-X screen left)
-    for mname, px, by, bt in (
-        ("browR", "0.87", "#browYR3d", "#browTiltR3d"),
-        ("browL", "-0.87", "#browYL3d", "#browTiltL3d"),
-    ):
-        m = make_mat(mname, "browPaint", "none")
-        live_uniforms(m)
-        uniform(m, "uBrow", "float4", f"{px},{by},{bt},0")
+        if mname.lower().endswith("fringe"):
+            lag = "#ends-#hair"
+            nod = "#lift-#pitch3d"
+        else:
+            side = mname[-1]
+            lag = f"#tip{side}-#ear{side}"
+            nod = f"#nod{side}-#pitch3d"
+        uniform(m,"uPart","float4",part_exp+f",max(0-0.42,min(0.42,{lag}))*#cfgSwayGain,max(0-0.32,min(0.32,{nod}))*#cfgSwayGain")
 
-    # Independent left/right eyes (14=+X screen right Eye_L, 15=-X screen left Eye_R)
-    for mname, ox, joy in (
-        ("eyeL", "0.8842105", "#joyEnvL3d"),
-        ("eyeR", "-0.8842105", "#joyEnvR3d"),
-    ):
-        m = make_mat(mname, "eyePaint", "none")
-        live_uniforms(m)
-        uniform(m, "uJoy", "float", joy)
-        el(m, "Uniform", name="uOffset", type="float3", value=f"{ox},-0.5368421,0.9684210")
+    # The website names the positive X eye L. The legacy brow material names are reversed.
+    for side,ox,brow in (("L","0.8842105","browR"),("R","0-0.8842105","browL")):
+        up,worry = ("0","#curious") if side=="L" else ("#curious","0")
+        sm,bl,op = "#sm"+side,"#bl"+side,"#op"+side
+        m=make_mat(brow,"browPaint")
+        projection(m)
+        uniform(m,"A","float4",f"{up},#pout,{worry}*0.8,{sm}")
+        m=make_mat("lid"+side,"lidPaint")
+        projection(m)
+        uniform(m,"A","float4",f"{bl},{bl}*(1-{bl}),{sm},{sm}*(1-{sm})")
+        uniform(m,"B","float4",f"0.32*{up}*{op},#pout*{op},0.42*{worry}*{op},0")
+        m=make_mat("eye"+side,"eyePaint")
+        projection(m)
+        sign="0-0.54" if side=="L" else "0.54"
+        uniform(m,"gaze","float4",f"{ox},{sign}*max(0-0.21,min(0.21,#gazeX)),0-0.66*max(0-0.15,min(0.15,#gazeY)),0")
+
 
     el(gl, "Primitive", name="bgQuad", glb="bg-quad.glb")
     for index in ALL_PARTS:
@@ -468,6 +537,8 @@ def patch_2d_and_attach_gl(root):
     el(rp, "Painter", material="browL", primitive=f"part{BROW_L:02d}")
     el(rp, "Painter", material="eyeL", primitive=f"part{EYE_L:02d}")
     el(rp, "Painter", material="eyeR", primitive=f"part{EYE_R:02d}")
+    el(rp,"Painter",material="lidL",primitive="part19")
+    el(rp,"Painter",material="lidR",primitive="part20")
     for index in INK_BODY:
         el(rp, "Painter", material="inkBody", primitive=f"part{index:02d}")
     el(rp, "Painter", material="inkEarR", primitive=f"part{INK_EAR_R:02d}")
@@ -486,21 +557,6 @@ def assets_2d():
                 yield f"{pose}crystal{slot}_{n}"
 
 
-def build_previews(light_path, dark_path):
-    art = ROOT_DIR / "art"
-    saved = sim.v.copy()
-    full_imgs = {s + ".png": Image.open(art / (s + ".png")).convert("RGBA") for s in legacy_make.assets()}
-    preview_root = legacy_make.make_root()
-    preview_root.insert(0, binders())
-    sim.load(preview_root, full_imgs)
-    sim.example_data()
-    sim.frame().save(light_path)
-    sim.switch("enterAod")
-    sim.tick(850)
-    sim.frame().save(dark_path)
-    sim.v.update(saved)
-
-
 def build(preview_light=None, preview_dark=None):
     write_bg_quad_glb(BG_GLB)
     Image.new("RGB", (904, 572), (0, 0, 0)).save(NIGHT_OLED)
@@ -517,15 +573,15 @@ def build(preview_light=None, preview_dark=None):
 
     light_path = Path(preview_light) if preview_light else HERE / "full-preview-light.png"
     dark_path = Path(preview_dark) if preview_dark else HERE / "full-preview-dark.png"
-    if not preview_light or not preview_dark:
-        build_previews(light_path, dark_path)
+    if not light_path.exists() or not dark_path.exists():
+        raise FileNotFoundError("Capture both native 904x572 previews before packaging")
 
     art = ROOT_DIR / "art"
     var_config_xml = (
         '<?xml version="1.0" encoding="utf-8"?>\n'
         '<WidgetConfig version="1">\n'
         '  <SeekBar name="cfgGyro" displayTitle="陀螺仪灵敏度 (0低 1中 2高 3关)" default="1" from="0" to="3" />\n'
-        '  <OnOff name="cfgAutoCal" displayTitle="唤醒自动校准中值" default="1" />\n'
+        '  <OnOff name="cfgAutoCal" displayTitle="唤醒校准与停稳自动回正" default="1" />\n'
         '  <OnOff name="cfgInk" displayTitle="描线轮廓" default="1" />\n'
         '  <SeekBar name="cfgBlush" displayTitle="腮红浓度 (0无 1淡 2中 3浓)" default="2" from="0" to="3" />\n'
         '  <OnOff name="cfgBlink" displayTitle="自动眨眼" default="1" />\n'
@@ -534,7 +590,8 @@ def build(preview_light=None, preview_dark=None):
         '  <SeekBar name="cfgSway" displayTitle="耳发晃动强度 (对数曲线 0-10)" default="6" from="0" to="10" />\n'
         '</WidgetConfig>\n'
     ).encode("utf-8")
-    with ZipFile(OUT_MRC, "w", ZIP_DEFLATED, compresslevel=6) as z:
+    staging = OUT_MRC.with_suffix(".mrc.tmp")
+    with ZipFile(staging, "w", ZIP_DEFLATED, compresslevel=6) as z:
         z.writestr("manifest.xml", xml)
         z.writestr("var_config.xml", var_config_xml)
         z.write(light_path, "preview/preview_light.png")
@@ -543,7 +600,7 @@ def build(preview_light=None, preview_dark=None):
             z.write(ROOT_DIR / name, name)
         for shader in SHADERS:
             program = compact_glsl(HERE / "shaders" / shader)
-            assert len(program) < 1024, (shader, len(program))
+            assert len(program) < (6200 if shader=="eye.frag" else 1024), (shader, len(program))
             z.writestr(f"shaders/{shader}", program)
         z.write(BG_GLB, "bg-quad.glb")
         for index in ALL_PARTS:
@@ -552,6 +609,7 @@ def build(preview_light=None, preview_dark=None):
         for stem in assets_2d():
             z.write(art / (stem + ".png"), stem + ".png")
 
+    staging.replace(OUT_MRC)
     print(f"{OUT_MRC} bytes={OUT_MRC.stat().st_size}")
     return OUT_MRC
 

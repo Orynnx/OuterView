@@ -46,8 +46,28 @@
   <Var name="age" expression="abs(#time_sys-#stamp)" />
   <Var name="wave" expression="sin((#time_sys%4400)*0.001428)" />
   <Var name="gravOn" expression="lt(0.04,abs(#ovGravityX)+abs(#ovGravityY)+abs(#ovGravityZ))" />
-  <Var name="gravX" expression="#gravOn*max(0-1,min(1,(#ovGravityX/9.81-#gravBaseX3d)*#cfgGyroGain))" />
-  <Var name="gravY" expression="#gravOn*max(0-1,min(1,(#ovGravityZ/9.81-#gravBaseZ3d)*#cfgGyroGain))" />
+  <Var name="cfgGyro" expression="1" const="true" />
+  <Var name="cfgAutoCal" expression="1" const="true" />
+  <Var name="cfgGyroGain" expression="ifelse(eq(#cfgGyro,0),0.55,eq(#cfgGyro,1),1,eq(#cfgGyro,2),1.45,0)" />
+  <Var name="trackingOn" expression="#gravOn*not(#aod)*not(eq(#cfgGyro,3))" />
+  <Var name="newPose" expression="not(#lastTracking)*#trackingOn" />
+  <Var name="lastTracking" expression="#trackingOn" />
+  <Var name="motionDt" expression="max(0,min(120,#time_sys-#motionTime))" />
+  <Var name="motionTime" expression="#time_sys" />
+  <Var name="followK" expression="ifelse(#newPose,1,1-pow(2.718281828,0-#motionDt/65))" />
+  <Var name="smoothX" expression="#smoothX+(#ovGravityX/9.81-#smoothX)*#followK" />
+  <Var name="smoothZ" expression="#smoothZ+(#ovGravityZ/9.81-#smoothZ)*#followK" />
+  <Var name="moved" expression="#newPose+#grab+not(#trackingOn)+lt(0.012,max(abs(#smoothX-#anchorX),abs(#smoothZ-#anchorZ)))" />
+  <Var name="anchorX" expression="ifelse(#moved,#smoothX,#anchorX)" />
+  <Var name="anchorZ" expression="ifelse(#moved,#smoothZ,#anchorZ)" />
+  <Var name="stillMs" expression="ifelse(#moved,0,min(5000,#stillMs+#motionDt))" />
+  <Var name="centerK" expression="ifelse(#newPose,1,lt(950,#stillMs)*(1-pow(2.718281828,0-#motionDt/440)))" />
+  <Var name="baseX" expression="#cfgAutoCal*(#baseX+(#smoothX-#baseX)*#centerK)" />
+  <Var name="deltaX" expression="#smoothX-#baseX" />
+  <Var name="baseZ" expression="#cfgAutoCal*(#baseZ+(#smoothZ-#baseZ)*#centerK)" />
+  <Var name="deltaZ" expression="#smoothZ-#baseZ" />
+  <Var name="gravX" expression="#trackingOn*max(0-1,min(1,(max(0,#deltaX-0.006)+min(0,#deltaX+0.006))*#cfgGyroGain))" />
+  <Var name="gravY" expression="#trackingOn*max(0-1,min(1,(max(0,#deltaZ-0.006)+min(0,#deltaZ+0.006))*#cfgGyroGain))" />
   <Var name="direction" expression="#aod">
     <Trigger>
       <VariableCommand name="origin" expression="#progress" />
@@ -152,16 +172,16 @@
   <ExternalCommands>
     <Trigger action="init">
       <FrameRateCommand rate="12" condition="not(#aod)" />
-      <VariableCommand name="gravCal3d" expression="0" condition="#cfgAutoCal" />
+      <VariableCommand name="lastTracking" expression="0" />
     </Trigger>
     <Trigger action="resume">
       <FrameRateCommand rate="12" condition="not(#aod)" />
-      <VariableCommand name="gravCal3d" expression="0" condition="#cfgAutoCal" />
+      <VariableCommand name="lastTracking" expression="0" />
       <GLCommand target="liveHeadGL" command="sceneResume" condition="not(#aod)" />
     </Trigger>
     <Trigger action="play">
       <FrameRateCommand rate="12" condition="not(#aod)" />
-      <VariableCommand name="gravCal3d" expression="0" condition="#cfgAutoCal" />
+      <VariableCommand name="lastTracking" expression="0" />
       <GLCommand target="liveHeadGL" command="sceneResume" condition="not(#aod)" />
     </Trigger>
     <Trigger action="pause">
@@ -180,9 +200,7 @@
       <VariableCommand name="relX3d" expression="0" />
       <VariableCommand name="relY3d" expression="0" />
       <VariableCommand name="cfgOpen" expression="0" />
-      <VariableCommand name="lagYawImp3d" expression="0" />
-      <VariableCommand name="lagYawT3d" expression="0" />
-      <VariableCommand name="gravCal3d" expression="1" />
+      <VariableCommand name="lastTracking" expression="0" />
       <GLCommand target="liveHeadGL" command="scenePause" />
     </Trigger>
     <Trigger action="enterAod">
@@ -204,9 +222,7 @@
       <VariableCommand name="relX3d" expression="0" />
       <VariableCommand name="relY3d" expression="0" />
       <VariableCommand name="cfgOpen" expression="0" />
-      <VariableCommand name="lagYawImp3d" expression="0" />
-      <VariableCommand name="lagYawT3d" expression="0" />
-      <VariableCommand name="gravCal3d" expression="1" />
+      <VariableCommand name="lastTracking" expression="0" />
       <GLCommand target="liveHeadGL" command="scenePause" delay="730" delayCondition="#aod*eq(#progress,1)" />
     </Trigger>
     <Trigger action="exitAod">
@@ -214,7 +230,7 @@
       <SensorCommand target="gravitySource" command="turnOn" />
       <FrameRateCommand rate="60" />
       <FrameRateCommand rate="12" delay="1210" delayCondition="not(#aod)*eq(#progress,0)*not(#pulse)*not(#grab)*not(#lightHeld)*not(#waking)" />
-      <VariableCommand name="gravCal3d" expression="0" condition="#cfgAutoCal" />
+      <VariableCommand name="lastTracking" expression="0" />
       <GLCommand target="liveHeadGL" command="sceneResume" condition="not(#aod)" />
     </Trigger>
   </ExternalCommands>
@@ -462,34 +478,18 @@
     </Triggers>
   </Button>
   <Var name="cfgOpen" expression="0" const="true" />
-  <Var name="cfgGyro" expression="1" const="true" />
-  <Var name="cfgAutoCal" expression="1" const="true" />
   <Var name="cfgInk" expression="1" const="true" />
   <Var name="cfgBlush" expression="2" const="true" />
   <Var name="cfgBlink" expression="1" const="true" />
   <Var name="cfgHud" expression="1" const="true" />
   <Var name="cfgBg" expression="0" const="true" />
   <Var name="cfgSway" expression="6" const="true" />
-  <Var name="cfgGyroGain" expression="ifelse(eq(#cfgGyro,0),0.55,eq(#cfgGyro,1),1,eq(#cfgGyro,2),1.45,0)" />
   <Var name="cfgBlushVal" expression="ifelse(eq(#cfgBlush,0),0,eq(#cfgBlush,1),0.6,eq(#cfgBlush,2),1,1.5)" />
-  <Var name="cfgSwayGain" expression="0.25*pow(1.38,#cfgSway)" />
+  <Var name="cfgSwayGain" expression="pow(1.38,#cfgSway-4)" />
   <Var name="dragY3d" expression="0" const="true" />
   <Var name="relX3d" expression="0" const="true" />
   <Var name="relY3d" expression="0" const="true" />
   <Var name="sleepT3d" expression="0" const="true" />
-  <Var name="gravBaseX3d" expression="0" const="true" />
-  <Var name="gravBaseZ3d" expression="0" const="true" />
-  <Var name="lagYawPrev3d" expression="0" const="true" />
-  <Var name="lagYawImp3d" expression="0" const="true" />
-  <Var name="lagYawT3d" expression="0" const="true" />
-  <Var name="gravCal3d" expression="1" const="true" />
-  <Var name="gravReady3d" expression="lt(0.04,abs(#ovGravityX)+abs(#ovGravityY)+abs(#ovGravityZ))*not(#gravCal3d)*not(#aod)">
-    <Trigger condition="#gravReady3d">
-      <VariableCommand name="gravBaseX3d" expression="#ovGravityX/9.81" />
-      <VariableCommand name="gravBaseZ3d" expression="#ovGravityZ/9.81" />
-      <VariableCommand name="gravCal3d" expression="1" />
-    </Trigger>
-  </Var>
   <Var name="s3d" expression="(#side*2-1)" />
   <Var name="ce3d" expression="ifelse(#grab,(#touch_x-#touch_begin_x)/150*#s3d,0)" />
   <Var name="pe3d" expression="ifelse(#grab,(0-(#dragY3d))/150,0)" />
@@ -524,43 +524,140 @@
     </Trigger>
   </Var>
   <Var name="blink3d" expression="#cfgBlink*ifelse(lt(#blkT3d,1),sin(3.14159265*#blkT3d)*sin(3.14159265*#blkT3d),0)" />
-  <Var name="joyEnvR3d" expression="min(1,max(#blink3d,max(#sleepEnv3d,max(#actEnv3d*(#isHappy3d+#isWinkR3d),#actEnv3d*#isPout3d*0.32))))" />
-  <Var name="joyEnvL3d" expression="min(1,max(#blink3d,max(#sleepEnv3d,max(#actEnv3d*(#isHappy3d+#isWinkL3d),#actEnv3d*#isPout3d*0.32))))" />
-  <Var name="gxC3d" expression="max(0-4,min(4,#gravX*2.3))" />
-  <Var name="gyC3d" expression="max(0-4,min(4,#gravY*2.7))" />
-  <Var name="yaw3d" expression="(0.62*sinh(#gxC3d)/cosh(#gxC3d)+#pullX3d*0.08)*#air" />
-  <Var name="pitch3d" expression="(0.38*sinh(#gyC3d)/cosh(#gyC3d)-#pullY3d*0.10+0.045*#actEnv3d*#isHappy3d)*#air" />
-  <Var name="curTilt3d" expression="#actEnv3d*#isCur3d*0.16" />
-  <Var name="winkTilt3d" expression="#actEnv3d*(#isWinkL3d-#isWinkR3d)*0.07" />
-  <Var name="roll3d" expression="(0-0.08*#yaw3d+0.04*#s3d*#grab+#curTilt3d+#winkTilt3d)*#air" />
-  <Var name="posX3d" expression="(0.07*#yaw3d+#pullX3d*0.10)*#air" />
-  <Var name="posY3d" expression="(#pullY3d*0.10)*#air" />
-  <Var name="lagDt3d" expression="min(1.5,max(0,(#time_sys-#lagYawT3d)/1000))" />
-  <Var name="lagEarR3d" expression="#lagYawImp3d*pow(2.718281828,0-6.67*#lagDt3d)*cos(17.3*#lagDt3d)" />
-  <Var name="lagEarL3d" expression="#lagYawImp3d*pow(2.718281828,0-7.58*#lagDt3d)*cos(19.6*#lagDt3d)" />
-  <Var name="lagHair3d" expression="#lagYawImp3d*pow(2.718281828,0-6.68*#lagDt3d)*cos(16.27*#lagDt3d)" />
-  <Var name="gxStep3d" expression="int(#yaw3d*18)">
+  <Var name="dt3d" expression="min(0.25,max(0,(#time_sys-#prev3d)/1000))" />
+  <Var name="prev3d" expression="#time_sys" />
+  <Var name="tX" expression="0.56*sinh(#gravX*1.7)/cosh(#gravX*1.7)*#air" />
+  <Var name="tY" expression="0.34*sinh(#gravY*2.1)/cosh(#gravY*2.1)*#air" />
+  <Var name="yaw3dD" expression="#yaw3d-(#tX+#pullX3d*0.07)" />
+  <Var name="yaw3dE" expression="pow(2.718281828,0-17.7311489*#dt3d)*not(#aod)" />
+  <Var name="yaw3dC" expression="cos(11.9154045*#dt3d)*#yaw3dE" />
+  <Var name="yaw3dS" expression="sin(11.9154045*#dt3d)*#yaw3dE/11.9154045" />
+  <Var name="yaw3d" expression="(#tX+#pullX3d*0.07)+#yaw3dD*#yaw3dC+(#yaw3dV+17.7311489*#yaw3dD)*#yaw3dS" />
+  <Var name="yaw3dV" expression="#yaw3dV*#yaw3dC-(17.7311489*#yaw3dV+456.3705075*#yaw3dD)*#yaw3dS" />
+  <Var name="pitch3dD" expression="#pitch3d-(#tY-#pullY3d*0.10)" />
+  <Var name="pitch3dE" expression="pow(2.718281828,0-19.8171665*#dt3d)*not(#aod)" />
+  <Var name="pitch3dC" expression="cos(13.3172168*#dt3d)*#pitch3dE" />
+  <Var name="pitch3dS" expression="sin(13.3172168*#dt3d)*#pitch3dE/13.3172168" />
+  <Var name="pitch3d" expression="(#tY-#pullY3d*0.10)+#pitch3dD*#pitch3dC+(#pitch3dV+19.8171665*#pitch3dD)*#pitch3dS" />
+  <Var name="pitch3dV" expression="#pitch3dV*#pitch3dC-(19.8171665*#pitch3dV+570.0683502*#pitch3dD)*#pitch3dS" />
+  <Var name="gazeXD" expression="#gazeX-(#tX*0.23+(#tX-#yaw3d)*0.28)" />
+  <Var name="gazeXE" expression="pow(2.718281828,0-33.9292007*#dt3d)*not(#aod)" />
+  <Var name="gazeXC" expression="cos(16.4326619*#dt3d)*#gazeXE" />
+  <Var name="gazeXS" expression="sin(16.4326619*#dt3d)*#gazeXE/16.4326619" />
+  <Var name="gazeX" expression="(#tX*0.23+(#tX-#yaw3d)*0.28)+#gazeXD*#gazeXC+(#gazeXV+33.9292007*#gazeXD)*#gazeXS" />
+  <Var name="gazeXV" expression="#gazeXV*#gazeXC-(33.9292007*#gazeXV+1421.2230338*#gazeXD)*#gazeXS" />
+  <Var name="gazeYD" expression="#gazeY-(#tY*0.32+(#tY-#pitch3d)*0.4)" />
+  <Var name="gazeYE" expression="pow(2.718281828,0-33.9292007*#dt3d)*not(#aod)" />
+  <Var name="gazeYC" expression="cos(16.4326619*#dt3d)*#gazeYE" />
+  <Var name="gazeYS" expression="sin(16.4326619*#dt3d)*#gazeYE/16.4326619" />
+  <Var name="gazeY" expression="(#tY*0.32+(#tY-#pitch3d)*0.4)+#gazeYD*#gazeYC+(#gazeYV+33.9292007*#gazeYD)*#gazeYS" />
+  <Var name="gazeYV" expression="#gazeYV*#gazeYC-(33.9292007*#gazeYV+1421.2230338*#gazeYD)*#gazeYS" />
+  <Var name="squeezeD" expression="#squeeze-(#grab)" />
+  <Var name="squeezeE" expression="pow(2.718281828,0-18.1458392*#dt3d)*not(#aod)" />
+  <Var name="squeezeC" expression="cos(15.5176310*#dt3d)*#squeezeE" />
+  <Var name="squeezeS" expression="sin(15.5176310*#dt3d)*#squeezeE/15.5176310" />
+  <Var name="squeeze" expression="(#grab)+#squeezeD*#squeezeC+(#squeezeV+18.1458392*#squeezeD)*#squeezeS" />
+  <Var name="squeezeV" expression="#squeezeV*#squeezeC-(18.1458392*#squeezeV+570.0683502*#squeezeD)*#squeezeS" />
+  <Var name="joy" expression="min(1,max(0,#squeeze))" />
+  <Var name="happy" expression="#actEnv3d*#isHappy3d" />
+  <Var name="pout" expression="#actEnv3d*#isPout3d*0.68*(1-#joy)" />
+  <Var name="curious" expression="#actEnv3d*#isCur3d*(1-#joy)" />
+  <Var name="roll3d" expression="(0-0.075*#yaw3d+0.036*#s3d*#joy-0.052*#curious-0.055*#actEnv3d*(#isWinkL3d-#isWinkR3d))*#air" />
+  <Var name="posX3d" expression="0.07*#yaw3d+#pullX3d*0.10" />
+  <Var name="posY3d" expression="#pullY3d*0.10" />
+  <Var name="snx" expression="sin(#pitch3d+0.045*#happy)" />
+  <Var name="csx" expression="cos(#pitch3d+0.045*#happy)" />
+  <Var name="sny" expression="sin(#yaw3d)" />
+  <Var name="csy" expression="cos(#yaw3d)" />
+  <Var name="snz" expression="sin(#roll3d)" />
+  <Var name="csz" expression="cos(#roll3d)" />
+  <Var name="rX0" expression="#csy*#csz+#sny*#snx*#snz" />
+  <Var name="rX1" expression="#sny*#snx*#csz-#csy*#snz" />
+  <Var name="rX2" expression="#sny*#csx" />
+  <Var name="rY0" expression="#csx*#snz" />
+  <Var name="rY1" expression="#csx*#csz" />
+  <Var name="rY2" expression="0-#snx" />
+  <Var name="rZ0" expression="#csy*#snx*#snz-#sny*#csz" />
+  <Var name="rZ1" expression="#sny*#snz+#csy*#snx*#csz" />
+  <Var name="rZ2" expression="#csy*#csx" />
+  <Var name="smL" expression="max(#actEnv3d*#isWinkL3d,#happy+(1-#happy)*#joy*ifelse(eq(#s3d,1),1,0.28))" />
+  <Var name="blL" expression="max(#blink3d,#sleepEnv3d)*(1-#smL)" />
+  <Var name="opL" expression="(1-max(#blink3d,#sleepEnv3d))*(1-#smL)" />
+  <Var name="earLD" expression="#earL-(#yaw3d)" />
+  <Var name="earLE" expression="pow(2.718281828,0-7.5775215*#dt3d)*not(#aod)" />
+  <Var name="earLC" expression="cos(19.6374059*#dt3d)*#earLE" />
+  <Var name="earLS" expression="sin(19.6374059*#dt3d)*#earLE/19.6374059" />
+  <Var name="earL" expression="(#yaw3d)+#earLD*#earLC+(#earLV+7.5775215*#earLD)*#earLS" />
+  <Var name="earLV" expression="#earLV*#earLC-(7.5775215*#earLV+443.0465416*#earLD)*#earLS" />
+  <Var name="tipLD" expression="#tipL-(#earL)" />
+  <Var name="tipLE" expression="pow(2.718281828,0-14.9288483*#dt3d)*not(#aod)" />
+  <Var name="tipLC" expression="cos(27.2846003*#dt3d)*#tipLE" />
+  <Var name="tipLS" expression="sin(27.2846003*#dt3d)*#tipLE/27.2846003" />
+  <Var name="tipL" expression="(#earL)+#tipLD*#tipLC+(#tipLV+14.9288483*#tipLD)*#tipLS" />
+  <Var name="tipLV" expression="#tipLV*#tipLC-(14.9288483*#tipLV+967.3199274*#tipLD)*#tipLS" />
+  <Var name="nodLD" expression="#nodL-(#pitch3d)" />
+  <Var name="nodLE" expression="pow(2.718281828,0-9.1734505*#dt3d)*not(#aod)" />
+  <Var name="nodLC" expression="cos(21.0190158*#dt3d)*#nodLE" />
+  <Var name="nodLS" expression="sin(21.0190158*#dt3d)*#nodLE/21.0190158" />
+  <Var name="nodL" expression="(#pitch3d)+#nodLD*#nodLC+(#nodLV+9.1734505*#nodLD)*#nodLS" />
+  <Var name="nodLV" expression="#nodLV*#nodLC-(9.1734505*#nodLV+525.9512185*#nodLD)*#nodLS" />
+  <Var name="lagEarL3d" expression="#earL-#yaw3d" />
+  <Var name="smR" expression="max(#actEnv3d*#isWinkR3d,#happy+(1-#happy)*#joy*ifelse(eq(#s3d,0-1),1,0.28))" />
+  <Var name="blR" expression="max(#blink3d,#sleepEnv3d)*(1-#smR)" />
+  <Var name="opR" expression="(1-max(#blink3d,#sleepEnv3d))*(1-#smR)" />
+  <Var name="earRD" expression="#earR-(#yaw3d)" />
+  <Var name="earRE" expression="pow(2.718281828,0-6.6727428*#dt3d)*not(#aod)" />
+  <Var name="earRC" expression="cos(17.2926410*#dt3d)*#earRE" />
+  <Var name="earRS" expression="sin(17.2926410*#dt3d)*#earRE/17.2926410" />
+  <Var name="earR" expression="(#yaw3d)+#earRD*#earRC+(#earRV+6.6727428*#earRD)*#earRS" />
+  <Var name="earRV" expression="#earRV*#earRC-(6.6727428*#earRV+343.5609292*#earRD)*#earRS" />
+  <Var name="tipRD" expression="#tipR-(#earR)" />
+  <Var name="tipRE" expression="pow(2.718281828,0-13.7224767*#dt3d)*not(#aod)" />
+  <Var name="tipRC" expression="cos(25.0797842*#dt3d)*#tipRE" />
+  <Var name="tipRS" expression="sin(25.0797842*#dt3d)*#tipRE/25.0797842" />
+  <Var name="tipR" expression="(#earR)+#tipRD*#tipRC+(#tipRV+13.7224767*#tipRD)*#tipRS" />
+  <Var name="tipRV" expression="#tipRV*#tipRC-(13.7224767*#tipRV+817.3019405*#tipRD)*#tipRS" />
+  <Var name="nodRD" expression="#nodR-(#pitch3d)" />
+  <Var name="nodRE" expression="pow(2.718281828,0-8.1681409*#dt3d)*not(#aod)" />
+  <Var name="nodRC" expression="cos(18.7155620*#dt3d)*#nodRE" />
+  <Var name="nodRS" expression="sin(18.7155620*#dt3d)*#nodRE/18.7155620" />
+  <Var name="nodR" expression="(#pitch3d)+#nodRD*#nodRC+(#nodRV+8.1681409*#nodRD)*#nodRS" />
+  <Var name="nodRV" expression="#nodRV*#nodRC-(8.1681409*#nodRV+416.9907859*#nodRD)*#nodRS" />
+  <Var name="lagEarR3d" expression="#earR-#yaw3d" />
+  <Var name="hairD" expression="#hair-(#yaw3d)" />
+  <Var name="hairE" expression="pow(2.718281828,0-6.6853092*#dt3d)*not(#aod)" />
+  <Var name="hairC" expression="cos(16.2732122*#dt3d)*#hairE" />
+  <Var name="hairS" expression="sin(16.2732122*#dt3d)*#hairE/16.2732122" />
+  <Var name="hair" expression="(#yaw3d)+#hairD*#hairC+(#hairV+6.6853092*#hairD)*#hairS" />
+  <Var name="hairV" expression="#hairV*#hairC-(6.6853092*#hairV+309.5107940*#hairD)*#hairS" />
+  <Var name="endsD" expression="#ends-(#hair)" />
+  <Var name="endsE" expression="pow(2.718281828,0-10.8070787*#dt3d)*not(#aod)" />
+  <Var name="endsC" expression="cos(22.6905648*#dt3d)*#endsE" />
+  <Var name="endsS" expression="sin(22.6905648*#dt3d)*#endsE/22.6905648" />
+  <Var name="ends" expression="(#hair)+#endsD*#endsC+(#endsV+10.8070787*#endsD)*#endsS" />
+  <Var name="endsV" expression="#endsV*#endsC-(10.8070787*#endsV+631.6546817*#endsD)*#endsS" />
+  <Var name="liftD" expression="#lift-(#pitch3d)" />
+  <Var name="liftE" expression="pow(2.718281828,0-9.1860169*#dt3d)*not(#aod)" />
+  <Var name="liftC" expression="cos(19.2869801*#dt3d)*#liftE" />
+  <Var name="liftS" expression="sin(19.2869801*#dt3d)*#liftE/19.2869801" />
+  <Var name="lift" expression="(#pitch3d)+#liftD*#liftC+(#liftV+9.1860169*#liftD)*#liftS" />
+  <Var name="liftV" expression="#liftV*#liftC-(9.1860169*#liftV+456.3705075*#liftD)*#liftS" />
+  <Var name="lagHair3d" expression="#hair-#yaw3d" />
+  <Var name="track3d" expression="int(#tX*90)+200*int(#tY*90)">
     <Trigger condition="not(#aod)">
-      <VariableCommand name="lagYawImp3d" expression="max(0-0.85,min(0.85,#lagHair3d+(#lagYawPrev3d-#yaw3d)))" />
-      <VariableCommand name="lagYawPrev3d" expression="#yaw3d" />
-      <VariableCommand name="lagYawT3d" expression="#time_sys" />
       <FrameRateCommand rate="60" />
-      <FrameRateCommand rate="12" delay="700" delayCondition="not(#aod)*eq(#progress,0)*not(#pulse)*not(#grab)*not(#lightHeld)*not(#waking)" />
+      <FrameRateCommand rate="12" delay="750" delayCondition="not(#aod)*not(#grab)*not(#waking)*not(#active)" />
     </Trigger>
   </Var>
   <Var name="tapBounce3d" expression="#liveWave*#air" />
   <Var name="earFlick3d" expression="#actEnv3d*#isHappy3d*0.26*#cfgSwayGain*sin(#age*0.022)" />
   <Var name="earSleep3d" expression="#sleepEnv3d*0.14" />
-  <Var name="earBendR3d" expression="((#actEnv3d*#isWinkR3d*0.46)+#earSleep3d+#earFlick3d+#tapBounce3d*0.24*#cfgSwayGain+max(0-0.44,min(0.44,#lagEarR3d))*0.57*#cfgSwayGain)*#air" />
-  <Var name="earBendL3d" expression="(0-(#actEnv3d*#isWinkL3d*0.46)-#earSleep3d-#earFlick3d-#tapBounce3d*0.24*#cfgSwayGain+max(0-0.44,min(0.44,#lagEarL3d))*0.57*#cfgSwayGain)*#air" />
+  <Var name="earBendR3d" expression="((#actEnv3d*#isWinkR3d*0.46)+#earSleep3d+#earFlick3d+#tapBounce3d*0.24*#cfgSwayGain+max(0-0.44,min(0.44,#lagEarR3d))*0.40*#cfgSwayGain)*#air" />
+  <Var name="earBendL3d" expression="(0-(#actEnv3d*#isWinkL3d*0.46)-#earSleep3d-#earFlick3d-#tapBounce3d*0.24*#cfgSwayGain+max(0-0.44,min(0.44,#lagEarL3d))*0.40*#cfgSwayGain)*#air" />
   <Var name="fringeSway3d" expression="(max(0-0.40,min(0.40,#lagHair3d))*0.60+#pullX3d*0.22+#tapBounce3d*0.28)*#cfgSwayGain*#air" />
-  <Var name="dragAmt3d" expression="min(sqrt(#pullX3d*#pullX3d+#pullY3d*#pullY3d)*3.2,1)" />
-  <Var name="browYR3d" expression="(#actEnv3d*(#isHappy3d*0.11+#isCur3d*0.15-#isPout3d*0.09-#isWinkL3d*0.06)-#sleepEnv3d*0.05-#dragAmt3d*lt(0,#s3d)*0.05)*#air" />
-  <Var name="browYL3d" expression="(#actEnv3d*(#isHappy3d*0.11-#isCur3d*0.06-#isPout3d*0.09-#isWinkR3d*0.06)-#sleepEnv3d*0.05-#dragAmt3d*lt(#s3d,0)*0.05)*#air" />
-  <Var name="browTiltR3d" expression="(#actEnv3d*(#isHappy3d*0.14+#isCur3d*0.22-#isPout3d*0.26)-#dragAmt3d*0.10)*#air" />
-  <Var name="browTiltL3d" expression="(0-#actEnv3d*(#isHappy3d*0.14-#isCur3d*0.14-#isPout3d*0.26)+#dragAmt3d*0.10)*#air" />
-  <GLScene name="liveHeadGL" x="0" y="(#view_height-572)/2+0" w="904" h="572" frameRate="30" viewType="texture" transparent="false" layerType="bottom" depthFormat="depth24" visibility="not(#aod)*lt(#dim,1)">
+  <GLScene name="liveHeadGL" x="0" y="(#view_height-572)/2+0" w="904" h="572" frameRate="30" viewType="texture" bufferScale="2.0" transparent="false" layerType="bottom" depthFormat="depth24" visibility="not(#aod)*lt(#dim,1)">
     <Camera name="cam" fov="60" nearClip="0.1" farClip="100" eye="0,0,3" center="0,0,0" up="0,1,0" />
+    <Shader name="lidPaint" vertex="shaders/lid.vert" fragment="shaders/lid.frag" />
     <Shader name="skyPaint" vertex="shaders/sky.vert" fragment="shaders/sky.frag" />
     <Shader name="inkPaint" vertex="shaders/ink.vert" fragment="shaders/ink.frag" />
     <Shader name="inkPartPaint" vertex="shaders/ink_part.vert" fragment="shaders/ink.frag" />
@@ -572,88 +669,101 @@
       <Uniform name="uBg" type="float4" valueExp="#backDX,#backDY,#cfgBg,0" />
     </RenderMaterial>
     <RenderMaterial name="inkBody" shader="inkPaint" enableBlend="false" enableDepthTest="true" enableDepthWrite="true" cull="back" depthFunc="lequal">
-      <Uniform name="uMotion" type="float4" valueExp="#gravX,#gravY,#posX3d,#posY3d" />
+      <Uniform name="X" type="float4" valueExp="#rX0,#rX1,#rX2,#posX3d" />
+      <Uniform name="Y" type="float4" valueExp="#rY0,#rY1,#rY2,#posY3d" />
+      <Uniform name="Z" type="float4" valueExp="#rZ0,#rZ1,#rZ2,0" />
       <Uniform name="uPull" type="float4" valueExp="#pullX3d,#pullY3d,#s3d,#liveWave*#air" />
-      <Uniform name="uRot" type="float4" valueExp="cos(#yaw3d),sin(#yaw3d),cos(#pitch3d),sin(#pitch3d)" />
       <Uniform name="uRoll" type="float4" valueExp="cos(#roll3d),sin(#roll3d),#cfgInk,#cfgBlushVal" />
     </RenderMaterial>
     <RenderMaterial name="toonBody" shader="toonPaint" enableBlend="false" enableDepthTest="true" enableDepthWrite="true" cull="none" depthFunc="lequal">
-      <Uniform name="uMotion" type="float4" valueExp="#gravX,#gravY,#posX3d,#posY3d" />
+      <Uniform name="X" type="float4" valueExp="#rX0,#rX1,#rX2,#posX3d" />
+      <Uniform name="Y" type="float4" valueExp="#rY0,#rY1,#rY2,#posY3d" />
+      <Uniform name="Z" type="float4" valueExp="#rZ0,#rZ1,#rZ2,0" />
       <Uniform name="uPull" type="float4" valueExp="#pullX3d,#pullY3d,#s3d,#liveWave*#air" />
-      <Uniform name="uRot" type="float4" valueExp="cos(#yaw3d),sin(#yaw3d),cos(#pitch3d),sin(#pitch3d)" />
       <Uniform name="uRoll" type="float4" valueExp="cos(#roll3d),sin(#roll3d),#cfgInk,#cfgBlushVal" />
     </RenderMaterial>
     <RenderMaterial name="earR" shader="partPaint" enableBlend="false" enableDepthTest="true" enableDepthWrite="true" cull="none" depthFunc="lequal">
-      <Uniform name="uMotion" type="float4" valueExp="#gravX,#gravY,#posX3d,#posY3d" />
+      <Uniform name="X" type="float4" valueExp="#rX0,#rX1,#rX2,#posX3d" />
+      <Uniform name="Y" type="float4" valueExp="#rY0,#rY1,#rY2,#posY3d" />
+      <Uniform name="Z" type="float4" valueExp="#rZ0,#rZ1,#rZ2,0" />
       <Uniform name="uPull" type="float4" valueExp="#pullX3d,#pullY3d,#s3d,#liveWave*#air" />
-      <Uniform name="uRot" type="float4" valueExp="cos(#yaw3d),sin(#yaw3d),cos(#pitch3d),sin(#pitch3d)" />
       <Uniform name="uRoll" type="float4" valueExp="cos(#roll3d),sin(#roll3d),#cfgInk,#cfgBlushVal" />
-      <Uniform name="uPart" type="float4" valueExp="#earBendR3d,0,-1,0" />
+      <Uniform name="uPart" type="float4" valueExp="#earBendR3d,0-1,max(0-0.42,min(0.42,#tipR-#earR))*#cfgSwayGain,max(0-0.32,min(0.32,#nodR-#pitch3d))*#cfgSwayGain" />
     </RenderMaterial>
     <RenderMaterial name="inkEarR" shader="inkPartPaint" enableBlend="false" enableDepthTest="true" enableDepthWrite="true" cull="back" depthFunc="lequal">
-      <Uniform name="uMotion" type="float4" valueExp="#gravX,#gravY,#posX3d,#posY3d" />
-      <Uniform name="uPull" type="float4" valueExp="#pullX3d,#pullY3d,#s3d,#liveWave*#air" />
-      <Uniform name="uRot" type="float4" valueExp="cos(#yaw3d),sin(#yaw3d),cos(#pitch3d),sin(#pitch3d)" />
+      <Uniform name="X" type="float4" valueExp="#rX0,#rX1,#rX2,#posX3d" />
+      <Uniform name="Y" type="float4" valueExp="#rY0,#rY1,#rY2,#posY3d" />
+      <Uniform name="Z" type="float4" valueExp="#rZ0,#rZ1,#rZ2,0" />
       <Uniform name="uRoll" type="float4" valueExp="cos(#roll3d),sin(#roll3d),#cfgInk,#cfgBlushVal" />
-      <Uniform name="uPart" type="float4" valueExp="#earBendR3d,0,-1,0" />
+      <Uniform name="uPart" type="float4" valueExp="#earBendR3d,0-1,max(0-0.42,min(0.42,#tipR-#earR))*#cfgSwayGain,max(0-0.32,min(0.32,#nodR-#pitch3d))*#cfgSwayGain" />
     </RenderMaterial>
     <RenderMaterial name="earL" shader="partPaint" enableBlend="false" enableDepthTest="true" enableDepthWrite="true" cull="none" depthFunc="lequal">
-      <Uniform name="uMotion" type="float4" valueExp="#gravX,#gravY,#posX3d,#posY3d" />
+      <Uniform name="X" type="float4" valueExp="#rX0,#rX1,#rX2,#posX3d" />
+      <Uniform name="Y" type="float4" valueExp="#rY0,#rY1,#rY2,#posY3d" />
+      <Uniform name="Z" type="float4" valueExp="#rZ0,#rZ1,#rZ2,0" />
       <Uniform name="uPull" type="float4" valueExp="#pullX3d,#pullY3d,#s3d,#liveWave*#air" />
-      <Uniform name="uRot" type="float4" valueExp="cos(#yaw3d),sin(#yaw3d),cos(#pitch3d),sin(#pitch3d)" />
       <Uniform name="uRoll" type="float4" valueExp="cos(#roll3d),sin(#roll3d),#cfgInk,#cfgBlushVal" />
-      <Uniform name="uPart" type="float4" valueExp="#earBendL3d,0,1,0" />
+      <Uniform name="uPart" type="float4" valueExp="#earBendL3d,1,max(0-0.42,min(0.42,#tipL-#earL))*#cfgSwayGain,max(0-0.32,min(0.32,#nodL-#pitch3d))*#cfgSwayGain" />
     </RenderMaterial>
     <RenderMaterial name="inkEarL" shader="inkPartPaint" enableBlend="false" enableDepthTest="true" enableDepthWrite="true" cull="back" depthFunc="lequal">
-      <Uniform name="uMotion" type="float4" valueExp="#gravX,#gravY,#posX3d,#posY3d" />
-      <Uniform name="uPull" type="float4" valueExp="#pullX3d,#pullY3d,#s3d,#liveWave*#air" />
-      <Uniform name="uRot" type="float4" valueExp="cos(#yaw3d),sin(#yaw3d),cos(#pitch3d),sin(#pitch3d)" />
+      <Uniform name="X" type="float4" valueExp="#rX0,#rX1,#rX2,#posX3d" />
+      <Uniform name="Y" type="float4" valueExp="#rY0,#rY1,#rY2,#posY3d" />
+      <Uniform name="Z" type="float4" valueExp="#rZ0,#rZ1,#rZ2,0" />
       <Uniform name="uRoll" type="float4" valueExp="cos(#roll3d),sin(#roll3d),#cfgInk,#cfgBlushVal" />
-      <Uniform name="uPart" type="float4" valueExp="#earBendL3d,0,1,0" />
+      <Uniform name="uPart" type="float4" valueExp="#earBendL3d,1,max(0-0.42,min(0.42,#tipL-#earL))*#cfgSwayGain,max(0-0.32,min(0.32,#nodL-#pitch3d))*#cfgSwayGain" />
     </RenderMaterial>
     <RenderMaterial name="fringe" shader="partPaint" enableBlend="false" enableDepthTest="true" enableDepthWrite="true" cull="none" depthFunc="lequal">
-      <Uniform name="uMotion" type="float4" valueExp="#gravX,#gravY,#posX3d,#posY3d" />
+      <Uniform name="X" type="float4" valueExp="#rX0,#rX1,#rX2,#posX3d" />
+      <Uniform name="Y" type="float4" valueExp="#rY0,#rY1,#rY2,#posY3d" />
+      <Uniform name="Z" type="float4" valueExp="#rZ0,#rZ1,#rZ2,0" />
       <Uniform name="uPull" type="float4" valueExp="#pullX3d,#pullY3d,#s3d,#liveWave*#air" />
-      <Uniform name="uRot" type="float4" valueExp="cos(#yaw3d),sin(#yaw3d),cos(#pitch3d),sin(#pitch3d)" />
       <Uniform name="uRoll" type="float4" valueExp="cos(#roll3d),sin(#roll3d),#cfgInk,#cfgBlushVal" />
-      <Uniform name="uPart" type="float4" valueExp="0,#fringeSway3d,0,1" />
+      <Uniform name="uPart" type="float4" valueExp="#fringeSway3d,0,max(0-0.42,min(0.42,#ends-#hair))*#cfgSwayGain,max(0-0.32,min(0.32,#lift-#pitch3d))*#cfgSwayGain" />
     </RenderMaterial>
     <RenderMaterial name="inkFringe" shader="inkPartPaint" enableBlend="false" enableDepthTest="true" enableDepthWrite="true" cull="back" depthFunc="lequal">
-      <Uniform name="uMotion" type="float4" valueExp="#gravX,#gravY,#posX3d,#posY3d" />
-      <Uniform name="uPull" type="float4" valueExp="#pullX3d,#pullY3d,#s3d,#liveWave*#air" />
-      <Uniform name="uRot" type="float4" valueExp="cos(#yaw3d),sin(#yaw3d),cos(#pitch3d),sin(#pitch3d)" />
+      <Uniform name="X" type="float4" valueExp="#rX0,#rX1,#rX2,#posX3d" />
+      <Uniform name="Y" type="float4" valueExp="#rY0,#rY1,#rY2,#posY3d" />
+      <Uniform name="Z" type="float4" valueExp="#rZ0,#rZ1,#rZ2,0" />
       <Uniform name="uRoll" type="float4" valueExp="cos(#roll3d),sin(#roll3d),#cfgInk,#cfgBlushVal" />
-      <Uniform name="uPart" type="float4" valueExp="0,#fringeSway3d,0,1" />
+      <Uniform name="uPart" type="float4" valueExp="#fringeSway3d,0,max(0-0.42,min(0.42,#ends-#hair))*#cfgSwayGain,max(0-0.32,min(0.32,#lift-#pitch3d))*#cfgSwayGain" />
     </RenderMaterial>
     <RenderMaterial name="browR" shader="browPaint" enableBlend="false" enableDepthTest="true" enableDepthWrite="true" cull="none" depthFunc="lequal">
-      <Uniform name="uMotion" type="float4" valueExp="#gravX,#gravY,#posX3d,#posY3d" />
-      <Uniform name="uPull" type="float4" valueExp="#pullX3d,#pullY3d,#s3d,#liveWave*#air" />
-      <Uniform name="uRot" type="float4" valueExp="cos(#yaw3d),sin(#yaw3d),cos(#pitch3d),sin(#pitch3d)" />
-      <Uniform name="uRoll" type="float4" valueExp="cos(#roll3d),sin(#roll3d),#cfgInk,#cfgBlushVal" />
-      <Uniform name="uBrow" type="float4" valueExp="0.87,#browYR3d,#browTiltR3d,0" />
+      <Uniform name="X" type="float4" valueExp="#rX0,#rX1,#rX2,#posX3d" />
+      <Uniform name="Y" type="float4" valueExp="#rY0,#rY1,#rY2,#posY3d" />
+      <Uniform name="Z" type="float4" valueExp="#rZ0,#rZ1,#rZ2,0" />
+      <Uniform name="A" type="float4" valueExp="0,#pout,#curious*0.8,#smL" />
     </RenderMaterial>
-    <RenderMaterial name="browL" shader="browPaint" enableBlend="false" enableDepthTest="true" enableDepthWrite="true" cull="none" depthFunc="lequal">
-      <Uniform name="uMotion" type="float4" valueExp="#gravX,#gravY,#posX3d,#posY3d" />
-      <Uniform name="uPull" type="float4" valueExp="#pullX3d,#pullY3d,#s3d,#liveWave*#air" />
-      <Uniform name="uRot" type="float4" valueExp="cos(#yaw3d),sin(#yaw3d),cos(#pitch3d),sin(#pitch3d)" />
-      <Uniform name="uRoll" type="float4" valueExp="cos(#roll3d),sin(#roll3d),#cfgInk,#cfgBlushVal" />
-      <Uniform name="uBrow" type="float4" valueExp="-0.87,#browYL3d,#browTiltL3d,0" />
+    <RenderMaterial name="lidL" shader="lidPaint" enableBlend="false" enableDepthTest="true" enableDepthWrite="true" cull="none" depthFunc="lequal">
+      <Uniform name="X" type="float4" valueExp="#rX0,#rX1,#rX2,#posX3d" />
+      <Uniform name="Y" type="float4" valueExp="#rY0,#rY1,#rY2,#posY3d" />
+      <Uniform name="Z" type="float4" valueExp="#rZ0,#rZ1,#rZ2,0" />
+      <Uniform name="A" type="float4" valueExp="#blL,#blL*(1-#blL),#smL,#smL*(1-#smL)" />
+      <Uniform name="B" type="float4" valueExp="0.32*0*#opL,#pout*#opL,0.42*#curious*#opL,0" />
     </RenderMaterial>
     <RenderMaterial name="eyeL" shader="eyePaint" enableBlend="false" enableDepthTest="true" enableDepthWrite="true" cull="none" depthFunc="lequal">
-      <Uniform name="uMotion" type="float4" valueExp="#gravX,#gravY,#posX3d,#posY3d" />
-      <Uniform name="uPull" type="float4" valueExp="#pullX3d,#pullY3d,#s3d,#liveWave*#air" />
-      <Uniform name="uRot" type="float4" valueExp="cos(#yaw3d),sin(#yaw3d),cos(#pitch3d),sin(#pitch3d)" />
-      <Uniform name="uRoll" type="float4" valueExp="cos(#roll3d),sin(#roll3d),#cfgInk,#cfgBlushVal" />
-      <Uniform name="uJoy" type="float" valueExp="#joyEnvL3d" />
-      <Uniform name="uOffset" type="float3" value="0.8842105,-0.5368421,0.9684210" />
+      <Uniform name="X" type="float4" valueExp="#rX0,#rX1,#rX2,#posX3d" />
+      <Uniform name="Y" type="float4" valueExp="#rY0,#rY1,#rY2,#posY3d" />
+      <Uniform name="Z" type="float4" valueExp="#rZ0,#rZ1,#rZ2,0" />
+      <Uniform name="gaze" type="float4" valueExp="0.8842105,0-0.54*max(0-0.21,min(0.21,#gazeX)),0-0.66*max(0-0.15,min(0.15,#gazeY)),0" />
+    </RenderMaterial>
+    <RenderMaterial name="browL" shader="browPaint" enableBlend="false" enableDepthTest="true" enableDepthWrite="true" cull="none" depthFunc="lequal">
+      <Uniform name="X" type="float4" valueExp="#rX0,#rX1,#rX2,#posX3d" />
+      <Uniform name="Y" type="float4" valueExp="#rY0,#rY1,#rY2,#posY3d" />
+      <Uniform name="Z" type="float4" valueExp="#rZ0,#rZ1,#rZ2,0" />
+      <Uniform name="A" type="float4" valueExp="#curious,#pout,0*0.8,#smR" />
+    </RenderMaterial>
+    <RenderMaterial name="lidR" shader="lidPaint" enableBlend="false" enableDepthTest="true" enableDepthWrite="true" cull="none" depthFunc="lequal">
+      <Uniform name="X" type="float4" valueExp="#rX0,#rX1,#rX2,#posX3d" />
+      <Uniform name="Y" type="float4" valueExp="#rY0,#rY1,#rY2,#posY3d" />
+      <Uniform name="Z" type="float4" valueExp="#rZ0,#rZ1,#rZ2,0" />
+      <Uniform name="A" type="float4" valueExp="#blR,#blR*(1-#blR),#smR,#smR*(1-#smR)" />
+      <Uniform name="B" type="float4" valueExp="0.32*#curious*#opR,#pout*#opR,0.42*0*#opR,0" />
     </RenderMaterial>
     <RenderMaterial name="eyeR" shader="eyePaint" enableBlend="false" enableDepthTest="true" enableDepthWrite="true" cull="none" depthFunc="lequal">
-      <Uniform name="uMotion" type="float4" valueExp="#gravX,#gravY,#posX3d,#posY3d" />
-      <Uniform name="uPull" type="float4" valueExp="#pullX3d,#pullY3d,#s3d,#liveWave*#air" />
-      <Uniform name="uRot" type="float4" valueExp="cos(#yaw3d),sin(#yaw3d),cos(#pitch3d),sin(#pitch3d)" />
-      <Uniform name="uRoll" type="float4" valueExp="cos(#roll3d),sin(#roll3d),#cfgInk,#cfgBlushVal" />
-      <Uniform name="uJoy" type="float" valueExp="#joyEnvR3d" />
-      <Uniform name="uOffset" type="float3" value="-0.8842105,-0.5368421,0.9684210" />
+      <Uniform name="X" type="float4" valueExp="#rX0,#rX1,#rX2,#posX3d" />
+      <Uniform name="Y" type="float4" valueExp="#rY0,#rY1,#rY2,#posY3d" />
+      <Uniform name="Z" type="float4" valueExp="#rZ0,#rZ1,#rZ2,0" />
+      <Uniform name="gaze" type="float4" valueExp="0-0.8842105,0.54*max(0-0.21,min(0.21,#gazeX)),0-0.66*max(0-0.15,min(0.15,#gazeY)),0" />
     </RenderMaterial>
     <Primitive name="bgQuad" glb="bg-quad.glb" />
     <Primitive name="part00" glb="mesh-00.glb" />
@@ -684,8 +794,6 @@
       <Painter material="toonBody" primitive="part11" />
       <Painter material="toonBody" primitive="part13" />
       <Painter material="toonBody" primitive="part18" />
-      <Painter material="toonBody" primitive="part19" />
-      <Painter material="toonBody" primitive="part20" />
       <Painter material="earR" primitive="part07" />
       <Painter material="earL" primitive="part08" />
       <Painter material="fringe" primitive="part12" />
@@ -693,6 +801,8 @@
       <Painter material="browL" primitive="part17" />
       <Painter material="eyeL" primitive="part14" />
       <Painter material="eyeR" primitive="part15" />
+      <Painter material="lidL" primitive="part19" />
+      <Painter material="lidR" primitive="part20" />
       <Painter material="inkBody" primitive="part00" />
       <Painter material="inkBody" primitive="part03" />
       <Painter material="inkBody" primitive="part04" />

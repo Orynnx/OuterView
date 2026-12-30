@@ -1,0 +1,79 @@
+"""Evaluate the actual packaged MAML expressions and verify sensor/pose bounds."""
+from pathlib import Path
+import math,sys,zipfile
+from xml.etree import ElementTree as ET
+
+HERE=Path(__file__).resolve().parent
+sys.path.insert(0,str(HERE.parent))
+import simulate as sim
+
+def check():
+    with zipfile.ZipFile(HERE.parent/'Orynnx-StarNap-3D.mrc') as z:
+        assert z.testzip() is None
+        root=ET.fromstring(z.read('manifest.xml'))
+        config=ET.fromstring(z.read('var_config.xml'))
+        assert config.find("SeekBar[@name='cfgGyro']").get("to")=="3"
+        assert all(p.get("glb") in z.namelist() for p in root.findall(".//Primitive"))
+    for t in root.iter("Trigger"):
+        for c in t.findall("GLCommand"):
+            t.remove(c)
+    sim.FUN.update(sqrt=math.sqrt,pow=math.pow,sinh=math.sinh,cosh=math.cosh)
+    v=sim.v
+    for a in root.findall("Var"):
+        v.setdefault(a.get("name"),0)
+    sim.load(root,{})
+    sim.example_data()
+    sim.switch("init")
+    def advance(n):
+        for _ in range(n):sim.tick(17)
+    advance(20)
+
+    angles=[]
+    for mode in (0,1,2,3):
+        v.update(cfgGyro=mode,ovGravityX=0,ovGravityZ=0)
+        sim.switch("init")
+        advance(20)
+        v.update(ovGravityX=2,ovGravityZ=1)
+        advance(48)
+        angles.append(round(math.degrees(v["yaw3d"]),3))
+    print("yaw by mode",angles)
+    assert 0<angles[0]<angles[1]<angles[2] and abs(angles[3])<.01
+    v.update(cfgGyro=2,ovGravityX=0,ovGravityZ=0)
+    advance(20)
+    for n in range(120):
+        v.update(ovGravityX=(-1)**n*.04,ovGravityZ=(-1)**n*.03)
+        sim.tick(17)
+        assert abs(v["yaw3d"])+abs(v["pitch3d"])<.0001
+    v.update(ovGravityX=8,ovGravityZ=4)
+    advance(48)
+    assert v["gazeX"]>0 and v["gazeY"]>0
+    print("tracking",v["yaw3d"],v["pitch3d"],v["gazeX"])
+    for dt in (17,33,83):
+        v.update(ovGravityX=0,ovGravityZ=0)
+        sim.switch("init")
+        advance(30)
+        # Even slow deliberate motion must not be mistaken for rest.
+        for n in range(1,2001//dt+1):
+            v.update(ovGravityX=n*dt*.002,ovGravityZ=n*dt*.001)
+            sim.tick(dt)
+        assert abs(v["baseX"])<.001
+        before=v["yaw3d"]
+        for _ in range(900//dt):sim.tick(dt)
+        assert v["yaw3d"]>before*.97
+        for _ in range(3200//dt):sim.tick(dt)
+        assert abs(v["yaw3d"])+abs(v["pitch3d"])<.001
+        assert v["gravX"]==v["gravY"]==0
+        print(dt,"ms, pan and recenter OK")
+    v.update(cfgAutoCal=0,ovGravityX=3,ovGravityZ=2)
+    advance(260)
+    assert v["yaw3d"]>.2
+    v.update(cfgAutoCal=1)
+    sim.switch("enterAod")
+    advance(55)
+    assert v["dim"]==1 and not sim.sensor_enabled
+    sim.switch("exitAod")
+    advance(60)
+    assert v["dim"]==0 and sim.sensor_enabled
+    print("wake",v["yaw3d"],v["pitch3d"])
+    assert abs(v["yaw3d"])+abs(v["pitch3d"])<.001
+if __name__=="__main__": check()

@@ -22,6 +22,7 @@ class FunCardHookEntry : IYukiHookXposedInit {
             RearWallpaperHostHook(),
             NativeCardEditorHook(),
             ThemeWallpaperSyncHook(),
+            ThemeLocalWallpaperRightsHook(),
         )
     }
 }

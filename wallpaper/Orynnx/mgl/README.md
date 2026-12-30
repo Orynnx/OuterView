@@ -1,3 +1,14 @@
+## StarNap 3D 完整版 · 2026-12-30
+
+导入 [Orynnx-StarNap-3D.mrc](../Orynnx-StarNap-3D.mrc)。下方 Probe 章节为早期独立实验记录。
+
+重力跟随共用 65 ms 低通滤波和 0.006 g 中心死区。开启「唤醒校准与停稳自动回正」后，输入停稳约 950 ms 开始渐进回正，捏脸时暂停计时。关闭该开关可保留固定基准，灵敏度仍可独立选择低、中、高、关。
+
+- 在此目录运行 `python -B build_full.py` 与 `python -B verify_avatar.py`。内置预览取自 904×572 原生引擎截图。构建只依赖已入库的分件和本地壁纸资源。
+- 网站源文件为 Pounce-Personal 的 `sites/orynnx/public/avatar/orynnx16.glb`、`src/utils/avatar-rig.js`。若更新表情，先用 glTF Transform CLI 的 copy 解开 meshopt，再对解包结果运行 dequantize，最后执行 `python tools/bake_face.py raw.glb`。要求与 parts 中基础网格的顶点顺序相同。重新执行 split_mgl 后也要执行烘焙。
+- 眼睑和眉毛使用原始形变的定点压缩数据。虹膜来自原图的 128×128 七色采样，编译为着色器常量表，双眼采用镜像 UV 偏移。网站的弹簧频率和阻尼转为变帧率解析积分，耳发使用分段近似形变。原生编辑器保留四档重力灵敏度，4 档耳发强度对应单位增益。
+- Android 36 模拟器使用主机 GPU，通过三次独立冷启动。测试过转头、摸头、捏脸与息屏切换。软件 GPU 上的 ARM 转译库曾在初始化时崩溃，尚未验证新版实机表现和功耗。
+
 # Orynnx16 × MGL2 —— 真机待测的纯 MRC 实时 3D 卡片
 
 **给手机导入的文件：[Orynnx-Live-Probe.mrc](Orynnx-Live-Probe.mrc)**
