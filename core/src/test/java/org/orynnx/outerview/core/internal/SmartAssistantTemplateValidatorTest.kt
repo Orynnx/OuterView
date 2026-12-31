@@ -165,6 +165,21 @@ class SmartAssistantTemplateValidatorTest {
     }
 
     @Test
+    fun commitsOnlyTheZipThatWasPreviewed() {
+        val staged = zip(mapOf("manifest.xml" to "<Widget/>"))
+        val target = File.createTempFile("fun-card-target-", ".zip").apply { deleteOnExit() }
+        val expected = SmartAssistantTemplateValidator.inspect(staged).sha256
+        FunCardRepository.writeTemplateAtomically(staged, target, expected)
+        assertEquals(expected, SmartAssistantTemplateValidator.sha256(target))
+
+        staged.writeBytes(staged.readBytes().reversedArray())
+        assertThrows(IllegalArgumentException::class.java) {
+            FunCardRepository.writeTemplateAtomically(staged, target, expected)
+        }
+        assertEquals(expected, SmartAssistantTemplateValidator.sha256(target))
+    }
+
+    @Test
     fun computesSha256WithoutChangingDigestSemantics() {
         val file = File.createTempFile("fun-card-digest-", ".bin").apply {
             writeText("abc")

@@ -11,11 +11,48 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
+private const val THEME_SEARCH_AUTHORITY = "com.android.thememanager.thememanager_settings_search_provider"
+
+// 只重发握手。主题进程先发布 Provider，再在 Application.onCreate 结束时注册接收器。
+internal fun awaitAiHost(
+    request: () -> Unit,
+    await: (Long) -> Boolean,
+    acquireTheme: () -> AutoCloseable?,
+): Boolean {
+    request()
+    if (await(200)) return true
+    acquireTheme().use {
+        if (await(0)) return true
+        for (waitMs in longArrayOf(150, 350, 800, 1500)) {
+            request()
+            if (await(waitMs)) return true
+        }
+    }
+    return false
+}
+
 /** Called on Dispatchers.IO by AiAppManager. Receiver authentication is also enforced by the host. */
 internal class AiAppHostClient {
     private var remote: IAiAppHostService? = null
+    private var canRename = false
     var message: String = "尚未连接主题宿主"
         private set
+
+    // 仅短暂连接主题主进程公开的设置搜索入口，不查询数据，也不打开界面。
+    private fun acquireTheme(context: Context, hostUid: Int): AutoCloseable? {
+        return try {
+            val provider = context.packageManager.resolveContentProvider(
+                THEME_SEARCH_AUTHORITY, PackageManager.ComponentInfoFlags.of(0),
+            ) ?: return null
+            if (!provider.exported || provider.packageName != AiAppHostContract.HOST_PACKAGE ||
+                provider.applicationInfo.uid != hostUid || provider.processName != AiAppHostContract.HOST_PACKAGE
+            ) return null
+            context.contentResolver.acquireUnstableContentProviderClient(THEME_SEARCH_AUTHORITY)
+        } catch (_: SecurityException) {
+            // 部分主题版本限制外部访问，仍可等待正常启动的宿主。
+            null
+        }
+    }
 
     fun connect(context: Context): Boolean {
         remote = null
@@ -38,11 +75,16 @@ internal class AiAppHostClient {
         }
         try {
             val extras = Bundle().apply { putBinder(AiAppHostContract.EXTRA_CALLBACK, callback.asBinder()) }
-            context.sendBroadcast(Intent(AiAppHostContract.ACTION_REQUEST_SERVICE)
+            val intent = Intent(AiAppHostContract.ACTION_REQUEST_SERVICE)
                 .setPackage(AiAppHostContract.HOST_PACKAGE)
-                .putExtra(AiAppHostContract.EXTRA_BUNDLE, extras))
-            if (!latch.await(3, TimeUnit.SECONDS)) {
-                message = "未连接智能应用宿主，请确认模块已启用且作用域包含系统主题应用"
+                .putExtra(AiAppHostContract.EXTRA_BUNDLE, extras)
+            val connected = awaitAiHost(
+                request = { context.sendBroadcast(intent) },
+                await = { latch.await(it, TimeUnit.MILLISECONDS) },
+                acquireTheme = { acquireTheme(context, hostUid) },
+            )
+            if (!connected) {
+                message = "主题壁纸未响应，请打开主题壁纸后刷新。若仍无法连接，请检查 LSPosed 中的模块作用域"
                 return false
             }
             val service = candidate.get() ?: return false
@@ -61,6 +103,7 @@ internal class AiAppHostClient {
                 return false
             }
             remote = service
+            canRename = capabilities.getBoolean(AiAppHostContract.Keys.CAN_RENAME)
             message = capabilities.getString(AiAppHostContract.Keys.MESSAGE).orEmpty().ifBlank { "已连接系统主题智能应用宿主" }
             return true
         } finally {
@@ -81,6 +124,7 @@ internal class AiAppHostClient {
                 row.getString(AiAppHostContract.Keys.RESOURCE_PATH).orEmpty(),
                 row.getBoolean(AiAppHostContract.Keys.MANAGED),
                 row.getBoolean(AiAppHostContract.Keys.REGISTERED, true),
+                row.getString(AiAppHostContract.Keys.ICON_PATH),
             )
         }.filter { it.id.isNotBlank() }
     }
@@ -88,6 +132,10 @@ internal class AiAppHostClient {
     fun import(fd: ParcelFileDescriptor, name: String): AiActionResult = result(requireRemote().importCard(fd, name))
     fun remove(id: String): AiActionResult = result(requireRemote().removeCard(id))
     fun restore(id: String): AiActionResult = result(requireRemote().restoreCard(id))
+    fun rename(card: AiCard, name: String): AiActionResult {
+        if (!canRename) return AiActionResult(false, "当前主题服务不支持改名，请更新模块并重启主题壁纸")
+        return result(requireRemote().renameCard(card.id, card.name, name, card.registered))
+    }
     fun openSystemManager(): AiActionResult = result(requireRemote().openSystemManager())
     private fun requireRemote(): IAiAppHostService = checkNotNull(remote) { "智能应用宿主未连接" }
     private fun result(bundle: Bundle?): AiActionResult = AiActionResult(

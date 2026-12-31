@@ -10,4 +10,5 @@ interface IAiAppHostService {
     Bundle removeCard(String cardId);
     Bundle restoreCard(String cardId);
     Bundle openSystemManager();
+    Bundle renameCard(String cardId, String expectedName, String newName, boolean registered);
 }

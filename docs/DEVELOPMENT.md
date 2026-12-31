@@ -26,6 +26,7 @@ val manager = AiAppManager.create(context)
 val snapshot: AiAppSnapshot = manager.snapshot()
 val preview: AiImportPreview = manager.inspect(uri) // 无效包会抛异常
 val imported: AiActionResult = manager.importCard(preview, displayName = preview.name)
+val renamed: AiActionResult = manager.rename(card, "新名称") // card 为当前快照中的受管应用
 val restored: AiActionResult = manager.restore(cardId)
 val removed: AiActionResult = manager.remove(cardId)
 val opened: Boolean = manager.openSystemManager(context)
@@ -64,7 +65,7 @@ val parsed = AiPackageParser.parse(file)
 
 Parser 是可进行 JVM 单元测试的共享逻辑，校验失败抛 `IllegalArgumentException`。支持格式及限额见 [应用包开发](CARD_DEVELOPMENT.md)。宿主接收原始 PFD、限时限量复制后必须再调用 parser，不能信任客户端已检查的声明。
 
-返回的 `mamlZipBytes` 是实际内层资源，缺省图标/预览为 null。临时嵌套校验文件由 parser 生成并清理；不会按 ZIP 内文件名向目标目录解压。
+返回的 `mamlZipBytes` 是实际内层资源。缺少独立图标时，`appIconBytes` 复用 `previewBytes`。两者都没有时返回 null。临时嵌套校验文件由 parser 生成并清理，不按 ZIP 内文件名向目标目录解压。
 
 ## Host API v1
 
@@ -88,13 +89,16 @@ Bundle importCard(ParcelFileDescriptor packageFd, String displayName)
 Bundle removeCard(String cardId)
 Bundle restoreCard(String cardId)
 Bundle openSystemManager()
+Bundle renameCard(String cardId, String expectedName, String newName, boolean registered)
 ```
 
-公共 Bundle keys 为 `apiVersion/providerPackage/ready/success/message/items/id/name/resourcePath/managed/registered/pending`。列表与动作必须返回明确的 success/message；空 Bundle 不是成功。主题原生管理页有内部权限，由宿主调用自身 Activity。
+`renameCard` 追加在 v1 接口末尾，仅当 `getCapabilities()` 返回 `canRename=true` 时调用。更新后旧主题进程可继续使用原有操作，重启主题壁纸后加载新的改名接口。
+
+公共 Bundle keys 为 `apiVersion/providerPackage/ready/success/message/items/id/name/resourcePath/iconPath/managed/registered/pending`。`AiCard.iconPath` 是宿主登记的图标路径，缺失时选用预览路径。旧宿主不提供此字段时，列表仍可显示名称。列表与动作必须返回明确的 success/message。主题原生管理页有内部权限，由宿主调用自身 Activity。
 
 外部 UI 不能只替换 provider 包名：客户端、签名权限、Hook调用方检查和契约必须成套调整。建议先在仓库内通过 `implementation(project(":core"))` 接入。
 
-本地 AAR 可用 `./gradlew :core:publishReleasePublicationToMavenLocal` 生成，当前坐标为 `org.orynnx.outerview:ai-app-core:4.0.0`。这是本地发布任务，不表示远程仓库存在该版本。
+本地 AAR 可用 `./gradlew :core:publishReleasePublicationToMavenLocal` 生成，当前坐标为 `org.orynnx.outerview:ai-app-core:4.0.1`。这是本地发布任务，不表示远程仓库存在该版本。
 
 ## 调试与验收
 

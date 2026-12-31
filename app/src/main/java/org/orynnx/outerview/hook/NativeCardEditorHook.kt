@@ -11,6 +11,8 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.text.buildSpannedString
+import androidx.core.text.scale
 import com.highcapable.kavaref.KavaRef.Companion.resolve
 import com.highcapable.yukihookapi.hook.entity.YukiBaseHooker
 import com.highcapable.yukihookapi.hook.log.YLog
@@ -219,12 +221,21 @@ private class CardEditor(private val archive: File, private val loader: ClassLoa
         if (activity.javaClass.name != "com.rearScreen.aiapp.activity.RearScreenAiAppDetailActivity") return
         val id = archive.parentFile!!.name
         if (activity.intent.getStringExtra("extra_resource_id")?.let { it != id } == true) return
-        fun find(name: String): View? = view.rootView.findViewById(view.resources.getIdentifier(name, "id", THEME))
+        fun find(name: String, parent: View = view.rootView): View? =
+            parent.findViewById(view.resources.getIdentifier(name, "id", THEME))
         if (find("maml_preview") !== view) return
         val container = find("content_container") as? ViewGroup ?: return
         val button = find("btn_re_edit") as? TextView ?: return
         if (container.findViewWithTag<View>(TAG) != null) return
         val group = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; tag = TAG }
+        val sliders = fields.filter { it.javaClass.simpleName == "SeekBarConfig" }
+        val saved = values(one, "SeekBarSaveConfig")
+        // The host uses the field default whenever the saved progress is zero.
+        for (slider in sliders) {
+            if (saved?.get(name(slider)) == 0) {
+                slider.javaClass.getMethod("setDef", Int::class.javaPrimitiveType).invoke(slider, 0)
+            }
+        }
         val cacheType = loader.loadClass("com.rearScreen.maml.MAMLCacheHelper")
         val cache = cacheType.getConstructor().newInstance()
         val current = cacheType.declaredFields.single { it.type == oneType && !Modifier.isStatic(it.modifiers) }
@@ -256,8 +267,31 @@ private class CardEditor(private val archive: File, private val loader: ClassLoa
             override fun onViewAttachedToWindow(v: View) = Unit
             override fun onViewDetachedFromWindow(v: View) = release()
         })
-        container.addView(group, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        find("intro_view")?.visibility = View.GONE
+        find("ai_app_author_root")?.let { author ->
+            if ((find("tv_author_name", author) as? TextView)?.text.isNullOrBlank()) {
+                find("author_container", author)?.visibility = View.GONE
+                find("divider", author)?.visibility = View.GONE
+            }
+        }
+        for (slider in sliders) {
+            val row = group.findViewWithTag<View>(name(slider)) ?: continue
+            val title = find("tv_title", row) as? TextView ?: continue
+            title.isSingleLine = false
+            title.setPaddingRelative(title.paddingStart, title.paddingTop, title.paddingStart, 0)
+            val label = title.text.toString()
+            val hint = label.indexOf(" (")
+            if (hint > 0 && label.endsWith(')')) {
+                title.text = buildSpannedString {
+                    append(label, 0, hint).append('\n')
+                    scale(0.82f) { append(label, hint + 2, label.lastIndex) }
+                }
+            }
+        }
+        find("intro_view")?.let {
+            it.visibility = View.GONE
+            group.layoutParams = it.layoutParams
+        }
+        container.addView(group)
         button.text = "保存配置"
         button.setOnClickListener {
             button.isEnabled = false

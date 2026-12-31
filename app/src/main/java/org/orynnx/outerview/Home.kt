@@ -18,9 +18,7 @@ import com.highcapable.yukihookapi.YukiHookAPI
 import kotlinx.coroutines.*
 import org.orynnx.outerview.classic.FunCardManagerApp
 import org.orynnx.outerview.classic.RearWallpaperManagerApp
-import org.orynnx.outerview.core.ai.AiAppManager
 import org.orynnx.outerview.core.hostapi.FunCardHostClient
-import org.orynnx.outerview.core.wallpaperapi.RearWallpaperHostClient
 import top.yukonga.miuix.kmp.basic.*
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
@@ -107,6 +105,9 @@ private fun MainTabs(
     val backdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
     val fling = PagerDefaults.flingBehavior(pager, snapAnimationSpec = PagerNavigationSpringSpec)
     var busy by remember { mutableStateOf(false) }
+    var refresh by remember { mutableIntStateOf(0) }
+    var appsStatus by remember(tick, refresh) { mutableStateOf(HostStatus.LOADING) }
+    var wallpaperStatus by remember(tick, refresh) { mutableStateOf<HostStatus?>(null) }
     val select: (Page) -> Unit = { page ->
         if (!busy && page.ordinal != pager.targetPage) {
             scope.launch { pager.springAnimateToPage(page.ordinal) }
@@ -138,11 +139,13 @@ private fun MainTabs(
             when (Page.entries[index]) {
                 Page.HOME -> {
                     if (active) SideEffect { busy = false }
-                    Dashboard(tick, latestVersion, openAbout)
+                    Dashboard(tick, refresh, appsStatus, wallpaperStatus, { refresh++ }, latestVersion, openAbout)
                 }
-                Page.APPS -> AiAppManagerApp(active, tick, onBusy)
+                Page.APPS -> AiAppManagerApp(active, tick, refresh, onBusy) { appsStatus = it }
                 Page.CARDS -> FunCardManagerApp(active, tick, onBusy)
-                Page.WALLPAPERS -> RearWallpaperManagerApp(active, tick, onBusy)
+                Page.WALLPAPERS -> RearWallpaperManagerApp(
+                    active, tick, refresh, wallpaperStatus == HostStatus.READY, onBusy,
+                ) { wallpaperStatus = it }
             }
         }
     }
@@ -191,16 +194,6 @@ internal data class ModuleState(
     }
 }
 
-private suspend fun probe(test: suspend () -> HostStatus): HostStatus {
-    return try {
-        test()
-    } catch (cancel: CancellationException) {
-        throw cancel
-    } catch (_: Exception) {
-        HostStatus.ERROR
-    }
-}
-
 private val marketName by lazy {
     runCatching {
         Class.forName("miui.os.Build").getField("MARKET_NAME").get(null) as? String
@@ -212,13 +205,8 @@ private val marketName by lazy {
 }
 
 private suspend fun readModule(context: Context) = withContext(Dispatchers.IO) {
-    val apps = async {
-        probe {
-            if (AiAppManager.create(context).isHostReady()) HostStatus.READY else HostStatus.WAITING
-        }
-    }
     val cards = async {
-        probe {
+        try {
             val client = FunCardHostClient()
             val info = try { client.connect(context) } finally { client.disconnect() }
             when {
@@ -227,11 +215,10 @@ private suspend fun readModule(context: Context) = withContext(Dispatchers.IO) {
                 !info.hookReady || !info.managerCaptured -> HostStatus.LOADING
                 else -> HostStatus.READY
             }
-        }
-    }
-    val wallpaper = async {
-        probe {
-            if (RearWallpaperHostClient().connect(context)) HostStatus.READY else HostStatus.WAITING
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            HostStatus.ERROR
         }
     }
     val active = runCatching { YukiHookAPI.Status.isXposedModuleActive }.getOrDefault(false)
@@ -240,28 +227,31 @@ private suspend fun readModule(context: Context) = withContext(Dispatchers.IO) {
         context.packageManager.getPackageInfo(pkg, 0).versionName
     }.getOrNull()
     ModuleState(active, framework?.takeUnless { it.isBlank() || it.equals("unknown", true) } ?: "Xposed",
-        apps.await(), cards.await(), wallpaper.await(),
+        HostStatus.LOADING, cards.await(), HostStatus.LOADING,
         versionName("com.android.thememanager"), versionName("com.xiaomi.subscreencenter"), marketName)
 }
 
 @Composable
-private fun Dashboard(tick: Int, latestVersion: String?, openAbout: () -> Unit) {
+private fun Dashboard(
+    tick: Int, refresh: Int, appsStatus: HostStatus, wallpaperStatus: HostStatus?, onRefresh: () -> Unit,
+    latestVersion: String?, openAbout: () -> Unit,
+) {
     val context = LocalContext.current.applicationContext
-    var refresh by remember { mutableIntStateOf(0) }
-    var state by rememberSaveable { mutableStateOf<ModuleState?>(null) }
+    var module by rememberSaveable { mutableStateOf<ModuleState?>(null) }
+    val state = module?.copy(apps = appsStatus, wallpaper = wallpaperStatus ?: HostStatus.LOADING)
     var checking by remember { mutableStateOf(true) }
     var details by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(tick, refresh) {
         if (tick == 0) return@LaunchedEffect
         checking = true
-        state = readModule(context)
+        module = readModule(context)
         checking = false
         if (BuildConfig.DEBUG) android.util.Log.d("OuterView-Tabs", "HOME ready")
     }
     HomePagerMiuix(
         state = state,
-        checking = checking,
-        onRefresh = { if (!checking) refresh++ },
+        checking = checking || appsStatus == HostStatus.LOADING || wallpaperStatus == null,
+        onRefresh = onRefresh,
         onStatusClick = { details = true },
         latestVersion = latestVersion,
         openAbout = openAbout,
@@ -273,7 +263,7 @@ private fun Dashboard(tick: Int, latestVersion: String?, openAbout: () -> Unit) 
                     if (state?.issue != null) {
                         Text("检查 LSPosed 作用域并重启对应应用。")
                     }
-                    TextButton("重新检测", { details = false; refresh++ }, enabled = !checking, modifier = Modifier.fillMaxWidth(),
+                    TextButton("重新检测", { details = false; onRefresh() }, enabled = !checking, modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.textButtonColorsPrimary())
                 }
             }

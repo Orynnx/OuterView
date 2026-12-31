@@ -66,6 +66,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.orynnx.outerview.HostStatus
 import org.orynnx.outerview.PackageInstaller
 import org.orynnx.outerview.PackageKind
 import org.orynnx.outerview.core.internal.RearWallpaperPackageInspection
@@ -98,7 +99,10 @@ private const val WallpaperImportTempPrefix = "pending_wallpaper_"
 private const val WallpaperImportLogTag = "OuterView-Wallpaper"
 
 @Composable
-fun RearWallpaperManagerApp(active: Boolean, resumeTick: Int, onBusy: (Boolean) -> Unit) {
+internal fun RearWallpaperManagerApp(
+    active: Boolean, resumeTick: Int, dashboardRefresh: Int, canApply: Boolean,
+    onBusy: (Boolean) -> Unit, onStatus: (HostStatus) -> Unit,
+) {
     val context = LocalContext.current
     val appContext = context.applicationContext
     val scope = rememberCoroutineScope()
@@ -141,16 +145,17 @@ fun RearWallpaperManagerApp(active: Boolean, resumeTick: Int, onBusy: (Boolean) 
                         .toList()
                 }
                 entries = refreshedEntries
+                onStatus(if (client.canApply) HostStatus.READY else HostStatus.LOADING)
                 loadError = null
                 if (userInitiated) showMessage("壁纸列表已刷新")
-                initialLoading = false
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
+                onStatus(HostStatus.WAITING)
                 val message = error.message?.takeIf(String::isNotBlank) ?: "无法读取背屏壁纸列表"
                 loadError = message
                 if (userInitiated) showMessage(message)
-                initialLoading = false
             } finally {
+                initialLoading = false
                 refreshing = false
                 if (org.orynnx.outerview.BuildConfig.DEBUG) android.util.Log.d("OuterView-Tabs", "WALLPAPERS read complete")
             }
@@ -252,7 +257,7 @@ fun RearWallpaperManagerApp(active: Boolean, resumeTick: Int, onBusy: (Boolean) 
     }
 
     SideEffect { onBusy(busy) }
-    LaunchedEffect(resumeTick) {
+    LaunchedEffect(resumeTick, dashboardRefresh) {
         if (resumeTick > 0) refresh()
     }
 
@@ -359,6 +364,7 @@ fun RearWallpaperManagerApp(active: Boolean, resumeTick: Int, onBusy: (Boolean) 
                     WallpaperCard(
                         item = item,
                         enabled = controlsEnabled,
+                        canApply = canApply,
                         pendingAction = activeActionName.takeIf {
                             busy && activeActionId == item.wallpaperId
                         },
@@ -477,6 +483,7 @@ fun RearWallpaperManagerApp(active: Boolean, resumeTick: Int, onBusy: (Boolean) 
 private fun WallpaperCard(
     item: RearWallpaperHostInfo,
     enabled: Boolean,
+    canApply: Boolean,
     pendingAction: String?,
     onApply: () -> Unit,
     onRename: () -> Unit,
@@ -635,8 +642,8 @@ private fun WallpaperCard(
                 Spacer(Modifier.weight(1f))
 
                 if (!item.current) {
-                    Button(onClick = onApply, enabled = enabled) {
-                        Text("应用到背屏")
+                    Button(onClick = onApply, enabled = enabled && canApply) {
+                        Text(if (canApply) "应用到背屏" else "等待背屏就绪")
                     }
                 }
             }

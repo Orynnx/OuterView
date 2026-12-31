@@ -2,6 +2,7 @@ package org.orynnx.outerview.core.internal
 
 import com.google.gson.Gson
 import java.io.File
+import java.io.OutputStream
 import java.security.MessageDigest
 import java.util.zip.ZipFile
 
@@ -113,7 +114,11 @@ object SmartAssistantTemplateValidator {
 
     fun sha256(file: File): String = digest(file).sha256
 
-    private fun digest(file: File): DigestResult {
+    internal fun copyAndVerify(file: File, output: OutputStream, expectedSha256: String) {
+        require(digest(file, output).sha256 == expectedSha256) { "复制的 ZIP 与预期摘要不一致" }
+    }
+
+    private fun digest(file: File, output: OutputStream? = null): DigestResult {
         val digest = MessageDigest.getInstance("SHA-256")
         val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
         var total = 0L
@@ -124,14 +129,11 @@ object SmartAssistantTemplateValidator {
                 if (read == 0) continue
                 total += read
                 require(total <= MaxCompressedBytes) { "ZIP 超过 16 MB" }
+                output?.write(buffer, 0, read)
                 digest.update(buffer, 0, read)
             }
         }
         require(total > 0) { "ZIP 不能为空" }
-        return DigestResult(
-            sha256 = digest.digest()
-                .joinToString(separator = "") { byte -> byte.toUByte().toString(16).padStart(2, '0') },
-            bytesRead = total,
-        )
+        return DigestResult(digest.digest().toHexString(), total)
     }
 }

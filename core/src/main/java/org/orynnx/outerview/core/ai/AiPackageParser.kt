@@ -22,6 +22,7 @@ object AiPackageParser {
     private const val MAX_RATIO = 200L
     private const val STREAM_BUFFER_BYTES = 16 * 1024
     private val payloadNames = setOf("rearscreen", "rearScreen.mrc")
+    private val iconPaths = listOf("app/app_icon.png", "app_icon.png")
     private val previewComparator = compareBy<String> { it.contains("dark", ignoreCase = true) }
         .thenBy { it != "preview/preview.png" }
         .thenBy { it }
@@ -29,7 +30,10 @@ object AiPackageParser {
 
     /** Supports a raw MAML ZIP or one outer theme ZIP containing rearscreen/rearScreen.mrc. */
     @JvmStatic
-    fun parse(file: File): AiParsedPackage {
+    fun parse(file: File): AiParsedPackage = parse(file) { null }
+
+    // 原文件名来自文件选择器。宿主和预览使用的临时文件名都不能作为应用名。
+    internal fun parse(file: File, fileNameHint: () -> String?): AiParsedPackage {
         require(file.isFile && file.length() in 1..MAX_PACKAGE_BYTES) { "应用包必须是 1 字节至 16 MB 的 ZIP/MRC 文件" }
         var innerTemp: File? = null
         try {
@@ -42,14 +46,12 @@ object AiPackageParser {
             val hasPayload = outer.payloadNames.isNotEmpty()
             require(!(hasManifest && hasPayload)) { "应用包同时包含 manifest.xml 和内层资源，无法确定入口" }
             if (hasManifest) {
-                validateManifest(outer.manifestBytes)
-                return packageWithArtwork(budget, file.readBytes(), outer)
+                return packageWithArtwork(budget, file.readBytes(), fileNameHint, outer)
             }
             require(outer.payloadNames.size == 1) { "需要根目录 manifest.xml，或唯一的 rearscreen/rearScreen.mrc 资源" }
             require(candidateTemp.length() in 1..MAX_PACKAGE_BYTES && isZipFile(candidateTemp)) { "内层背屏资源不是有效 ZIP" }
             val inner = scanArchive(candidateTemp, budget, capturePayloadTo = null, allowPayload = false)
-            validateManifest(inner.manifestBytes ?: throw IllegalArgumentException("内层资源缺少 manifest.xml"))
-            return packageWithArtwork(budget, candidateTemp.readBytes(), outer, inner)
+            return packageWithArtwork(budget, candidateTemp.readBytes(), fileNameHint, outer, inner)
         } catch (error: IllegalArgumentException) {
             throw error
         } catch (error: Exception) {
@@ -63,15 +65,20 @@ object AiPackageParser {
     private fun packageWithArtwork(
         budget: Budget,
         payload: ByteArray,
+        fileNameHint: () -> String?,
         outer: ArchiveScan,
         inner: ArchiveScan? = null,
     ): AiParsedPackage {
-        val name = (outer.descriptionBytes ?: inner?.descriptionBytes)?.let(::readName) ?: "智能应用"
-        val icon = (outer.iconBytes ?: inner?.iconBytes)?.also { validateImage(it, "图标") }
+        val manifest = (inner ?: outer).manifestBytes ?: throw IllegalArgumentException("内层资源缺少 manifest.xml")
+        val widgetName = readWidgetName(manifest)
+        val name = outer.descriptionBytes?.let(::readName)
+            ?: inner?.descriptionBytes?.let(::readName)
+            ?: widgetName ?: fileNameHint() ?: "智能应用"
         val preview = (outer.previewBytes ?: inner?.previewBytes)?.also { validateImage(it, "预览图") }
+        val icon = (outer.iconBytes ?: inner?.iconBytes)?.also { validateImage(it, "图标") }
         val warnings = buildList {
             if (budget.findings.any { it.type == "JavaScript" }) add(SCRIPT_WARNING)
-            if (icon == null) add("应用包没有图标，将使用默认图标。")
+            if (icon == null && preview == null) add("应用包没有图标，将使用默认图标。")
             if (preview == null) add("未提供预览图，将使用名称占位图。")
         }
         return AiParsedPackage(name, payload, icon, preview, warnings, budget.findings.toList())
@@ -83,7 +90,16 @@ object AiPackageParser {
             file.substringAfterLast('.') in setOf("png", "jpg", "jpeg", "webp")
     }
 
-    private fun isIconPath(path: String): Boolean = path == "app/app_icon.png" || path == "app_icon.png"
+    /** 旧版只保留了内层 MRC 和单独的预览图。只读取选中的图片，不解压整个应用。 */
+    fun installedIcon(archive: File, savedPreview: File?, thumbnail: (ByteArray) -> ByteArray = { it }): ByteArray? = ZipFile(archive).use { zip ->
+        val icon = iconPaths.firstNotNullOfOrNull(zip::getEntry)
+        if (icon == null && savedPreview != null) return thumbnail(savedPreview.readBytes())
+        val entry = icon ?: zip.entries().asSequence().filter { isPreviewPath(it.name) }
+            .minWithOrNull { a, b -> previewComparator.compare(a.name, b.name) } ?: return null
+        val bytes = zip.getInputStream(entry).use { it.readNBytes(MAX_IMAGE_BYTES + 1) }
+        validateImage(bytes, "图标")
+        if (icon == null) thumbnail(bytes) else bytes
+    }
 
     private class Budget(var expanded: Long = 0, var entries: Int = 0) {
         val findings = linkedSetOf<TemplateCommandFinding>()
@@ -146,7 +162,7 @@ object AiPackageParser {
                 }
 
                 val isXml = path.endsWith(".xml", ignoreCase = true)
-                val isIcon = isIconPath(path) && (iconPath == null || path == "app/app_icon.png")
+                val isIcon = path in iconPaths && (iconPath == null || path == iconPaths.first())
                 val isPreview = isPreviewPath(path) &&
                     (previewPath == null || previewComparator.compare(path, previewPath) < 0)
                 val captureLimit = when {
@@ -244,19 +260,25 @@ object AiPackageParser {
         bytes[1] == 0x4b.toByte() && ((bytes[2] == 3.toByte() && bytes[3] == 4.toByte()) ||
         (bytes[2] == 5.toByte() && bytes[3] == 6.toByte()) || (bytes[2] == 7.toByte() && bytes[3] == 8.toByte()))
 
-    private fun validateManifest(bytes: ByteArray) {
-        val document = SecureManifestXml.parse(bytes)
-        require(document.documentElement.tagName == "Widget") { "manifest.xml 根节点必须是 Widget" }
+    private fun readWidgetName(bytes: ByteArray): String? {
+        val widget = SecureManifestXml.parse(bytes).documentElement
+        require(widget.tagName == "Widget") { "manifest.xml 根节点必须是 Widget" }
+        // name 是控件 ID。资源引用和变量表达式只能在宿主里解析。
+        return listOf("appName", "title").firstNotNullOfOrNull { tag ->
+            AiAppName.clean(widget.getAttribute(tag))?.takeUnless {
+                it.first() in "@#$?" || it.contains("\${")
+            }
+        }
     }
 
-    private fun readName(bytes: ByteArray): String {
+    private fun readName(bytes: ByteArray): String? {
         val document = SecureManifestXml.parse(bytes)
         require(document.documentElement.tagName in setOf("theme", "MIUI-Theme")) { "description.xml 根节点必须是 theme 或 MIUI-Theme" }
         val type = document.getElementsByTagName("resourceType").item(0)?.textContent?.trim().orEmpty()
         require(type.isEmpty() || type == "rearscreen") { "这不是背屏应用资源" }
         return listOf("appName", "title").firstNotNullOfOrNull { tag ->
-            document.getElementsByTagName(tag).item(0)?.textContent?.trim()?.takeIf { it.isNotBlank() }
-        }?.also { require(it.length <= 80 && it.none(Character::isISOControl)) { "应用名称过长或含控制字符" } } ?: "智能应用"
+            AiAppName.clean(document.getElementsByTagName(tag).item(0)?.textContent)
+        }
     }
 
     private fun validateImage(bytes: ByteArray, label: String) {

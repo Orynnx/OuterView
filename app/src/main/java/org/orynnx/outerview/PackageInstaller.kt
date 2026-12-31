@@ -7,20 +7,20 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.orynnx.outerview.core.TemplateCommandFinding
+import org.orynnx.outerview.core.ai.AiAppName
 import top.yukonga.miuix.kmp.basic.*
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
@@ -86,17 +86,8 @@ internal fun PackageInstaller(
     var visible by remember { mutableStateOf(true) }
     var confirmed by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
-    val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, icon) {
-        if (icon != null) value = withContext(Dispatchers.Default) {
-            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(icon, 0, icon.size, opts)
-            if (opts.outWidth !in 1..8192 || opts.outHeight !in 1..8192) return@withContext null
-            opts.inJustDecodeBounds = false
-            while (maxOf(opts.outWidth, opts.outHeight) / opts.inSampleSize.coerceAtLeast(1) > 256) {
-                opts.inSampleSize = opts.inSampleSize.coerceAtLeast(1) * 2
-            }
-            BitmapFactory.decodeByteArray(icon, 0, icon.size, opts)?.asImageBitmap()
-        }
+    val bitmap = rememberAppIcon(icon) { bytes, options ->
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
     }
     val summary = listOfNotNull(
         kind.label,
@@ -120,11 +111,10 @@ internal fun PackageInstaller(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    val artwork = bitmap
-                    if (artwork == null) {
+                    if (bitmap == null) {
                         Icon(kind.icon, null, Modifier.size(44.dp), tint = colors.primary)
                     } else {
-                        Image(artwork, null, Modifier.size(44.dp))
+                        Image(bitmap, null, Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)))
                     }
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
@@ -141,7 +131,7 @@ internal fun PackageInstaller(
                 }
                 if (onRename != null) {
                     AnimatedVisibility(editing) {
-                        TextField(value = name, onValueChange = { onRename(it.take(80)) },
+                        TextField(value = name, onValueChange = { onRename(AiAppName.limit(it)) },
                             label = "应用名称", singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
                 }

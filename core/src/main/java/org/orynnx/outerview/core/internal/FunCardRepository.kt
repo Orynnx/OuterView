@@ -230,10 +230,11 @@ object FunCardRepository {
         systemTemplateHashes: Set<String> = emptySet(),
     ): CardOperationResult = withContext(Dispatchers.IO) {
         synchronized(stagingLock) {
-        val verifiedInspection = validatePendingImport(context, pending)
+        val staged = pendingTemplateFile(context, pending)
+        val inspection = pending.inspection
         val records = loadAll(context)
-        records.firstOrNull { !it.deleted && it.sha256 == verifiedInspection.sha256 }?.let {
-            discardStagingFile(context, pending.stagedFile)
+        records.firstOrNull { !it.deleted && it.sha256 == inspection.sha256 }?.let {
+            discardStagingFile(context, staged)
             return@withContext CardOperationResult(
                 false,
                 "该模板已经导入：${it.displayName}",
@@ -241,8 +242,8 @@ object FunCardRepository {
                 it,
             )
         }
-        if (verifiedInspection.sha256 in systemTemplateHashes) {
-            discardStagingFile(context, pending.stagedFile)
+        if (inspection.sha256 in systemTemplateHashes) {
+            discardStagingFile(context, staged)
             return@withContext CardOperationResult(false, "系统已经提供相同模板，不重复添加", RearCardState.NOT_INSTALLED)
         }
 
@@ -254,12 +255,8 @@ object FunCardRepository {
         check(!target.exists()) { "卡片目标文件已存在" }
         val notificationId = allocateNotificationId(cardId, records)
         val record = try {
-            val stableInspection = writeTemplateAtomically(
-                pending.stagedFile,
-                target,
-                verifiedInspection.sha256,
-            )
-            val metadata = stableInspection.metadata
+            writeTemplateAtomically(staged, target, inspection.sha256)
+            val metadata = inspection.metadata
             CustomCardRecord(
                 cardId = cardId,
                 business = ManagedHostPaths.business(cardId),
@@ -267,7 +264,7 @@ object FunCardRepository {
                 author = safeDisplayText(metadata?.author, 80),
                 templateVersion = safeDisplayText(metadata?.version, 32),
                 localZipPath = target.absolutePath,
-                sha256 = stableInspection.sha256,
+                sha256 = inspection.sha256,
                 notificationId = notificationId,
                 mamlConfigJson = gson.toJson(metadata?.defaultMamlConfig ?: emptyMap<String, Any?>()),
                 state = RearCardState.NOT_INSTALLED.value,
@@ -282,7 +279,7 @@ object FunCardRepository {
             runCatching { deleteManagedCardFiles(context, cardId) }
             throw error
         }
-        discardStagingFile(context, pending.stagedFile)
+        discardStagingFile(context, staged)
         log("import", record, true, record.lastMessage.orEmpty())
         CardOperationResult(true, "模板导入成功", RearCardState.NOT_INSTALLED, record)
         }
@@ -294,7 +291,8 @@ object FunCardRepository {
         pending: PendingCardImport,
     ): CardOperationResult = withContext(Dispatchers.IO) {
         synchronized(stagingLock) {
-        val verifiedInspection = validatePendingImport(context, pending)
+        val staged = pendingTemplateFile(context, pending)
+        val inspection = pending.inspection
         if (record.stateEnum == RearCardState.INSTALLED_ENABLED) {
             return@withContext CardOperationResult(false, "请先关闭显示到背屏", record.stateEnum, record)
         }
@@ -302,14 +300,15 @@ object FunCardRepository {
         val target = managedLocalFile(context, record.cardId)
         val hadOriginal = target.isFile
         if (hadOriginal) {
-            val oldInspection = SmartAssistantTemplateValidator.inspect(target)
-            require(oldInspection.sha256 == record.sha256) { "本地模板与 registry 的 SHA-256 不一致" }
+            require(SmartAssistantTemplateValidator.sha256(target) == record.sha256) {
+                "本地模板与 registry 的 SHA-256 不一致"
+            }
         }
-        if (verifiedInspection.sha256 == record.sha256) {
+        if (inspection.sha256 == record.sha256) {
+            writeTemplateAtomically(staged, target, record.sha256)
             val installIntent = PendingInstallPolicy.markPending(record, System.currentTimeMillis())
             update(context, installIntent)
-            writeTemplateAtomically(pending.stagedFile, target, record.sha256)
-            discardStagingFile(context, pending.stagedFile)
+            discardStagingFile(context, staged)
             return@withContext CardOperationResult(
                 true,
                 "模板内容未变化",
@@ -324,29 +323,21 @@ object FunCardRepository {
             val journal = TemplateReplacementJournal(
                 cardId = record.cardId,
                 oldSha256 = record.sha256,
-                newSha256 = verifiedInspection.sha256,
+                newSha256 = inspection.sha256,
                 hadOriginal = hadOriginal,
             )
             // Persist intent before creating the backup so every later crash
             // state has an unambiguous recovery record.
             writeAtomically(journalFile, TemplateReplacementJournalCodec.encode(journal))
-            if (hadOriginal) {
-                copyBounded(target, backupFile, SmartAssistantTemplateValidator.MaxCompressedBytes)
-                require(SmartAssistantTemplateValidator.inspect(backupFile).sha256 == record.sha256) {
-                    "旧模板备份校验失败"
-                }
-            }
             try {
-                val stableInspection = writeTemplateAtomically(
-                    pending.stagedFile,
-                    target,
-                    verifiedInspection.sha256,
-                )
+                if (hadOriginal) copyVerifiedTemplate(target, backupFile, record.sha256)
+                writeTemplateAtomically(staged, target, inspection.sha256)
+                val metadata = inspection.metadata
                 record.copy(
-                    displayName = safeDisplayText(stableInspection.metadata?.name, 80) ?: record.displayName,
-                    author = safeDisplayText(stableInspection.metadata?.author, 80) ?: record.author,
-                    templateVersion = safeDisplayText(stableInspection.metadata?.version, 32) ?: record.templateVersion,
-                    sha256 = stableInspection.sha256,
+                    displayName = safeDisplayText(metadata?.name, 80) ?: record.displayName,
+                    author = safeDisplayText(metadata?.author, 80) ?: record.author,
+                    templateVersion = safeDisplayText(metadata?.version, 32) ?: record.templateVersion,
+                    sha256 = inspection.sha256,
                     state = RearCardState.NOT_INSTALLED.value,
                     pendingInstall = true,
                     hostTemplatePath = null,
@@ -371,7 +362,7 @@ object FunCardRepository {
                     }
             }
         }
-        discardStagingFile(context, pending.stagedFile)
+        discardStagingFile(context, staged)
         CardOperationResult(true, next.lastMessage.orEmpty(), next.stateEnum, next)
         }
     }
@@ -1138,18 +1129,15 @@ object FunCardRepository {
         return directory
     }
 
-    private fun validatePendingImport(context: Context, pending: PendingCardImport): TemplateInspection {
+    private fun pendingTemplateFile(context: Context, pending: PendingCardImport): File {
         val stagingDir = managedStagingDir(context, create = false)
         val staged = pending.stagedFile.absoluteFile
-        require(staged.parentFile == stagingDir) { "导入缓存文件不受信任" }
-        require(staged.name.startsWith("pending_") && staged.name.endsWith(".zip")) {
-            "导入缓存文件名无效"
+        require(staged.parentFile == stagingDir && isManagedStagingEntry(staged)) {
+            "导入缓存文件不受信任"
         }
         require(!Files.isSymbolicLink(staged.toPath())) { "导入缓存文件不允许使用符号链接" }
         require(staged.canonicalFile.parentFile == stagingDir.canonicalFile) { "导入缓存文件越出受管目录" }
-        val inspection = SmartAssistantTemplateValidator.inspect(staged)
-        require(inspection.sha256 == pending.inspection.sha256) { "导入缓存已被修改，请重新选择 ZIP" }
-        return inspection
+        return staged
     }
 
     private fun recoverTemplateReplacements(context: Context) = synchronized(registryLock) {
@@ -1228,28 +1216,16 @@ object FunCardRepository {
 
     private fun inspectTemplateShaOrNull(file: File): String? =
         file.takeIf(File::isFile)?.let { candidate ->
-            runCatching { SmartAssistantTemplateValidator.inspect(candidate).sha256 }.getOrNull()
+            runCatching { SmartAssistantTemplateValidator.sha256(candidate) }.getOrNull()
         }
 
-    private fun copyBounded(source: File, target: File, maxBytes: Long) {
+    private fun copyVerifiedTemplate(source: File, target: File, expectedSha256: String) {
         require(!Files.isSymbolicLink(source.toPath())) { "源文件不允许使用符号链接" }
         require(!Files.isSymbolicLink(target.toPath())) { "目标文件不允许使用符号链接" }
         try {
-            source.inputStream().buffered().use { input ->
-                FileOutputStream(target, false).use { output ->
-                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                    var total = 0L
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        if (read == 0) continue
-                        total += read
-                        require(total <= maxBytes) { "ZIP 超过 16 MB" }
-                        output.write(buffer, 0, read)
-                    }
-                    require(total > 0) { "ZIP 不能为空" }
-                    output.fd.sync()
-                }
+            FileOutputStream(target, false).use { output ->
+                SmartAssistantTemplateValidator.copyAndVerify(source, output, expectedSha256)
+                output.fd.sync()
             }
         } catch (error: Throwable) {
             target.delete()
@@ -1257,30 +1233,27 @@ object FunCardRepository {
         }
     }
 
-    private fun writeTemplateAtomically(
+    internal fun writeTemplateAtomically(
         source: File,
         target: File,
         expectedSha256: String,
-    ): TemplateInspection {
+    ) {
         require(target.parentFile?.isDirectory == true) { "卡片目录不存在" }
         require(!Files.isSymbolicLink(target.toPath())) { "本地模板不允许使用符号链接" }
         val temp = File.createTempFile(".outerview_template_", ".tmp", target.parentFile)
-        return withNonThrowingCleanup(
+        withNonThrowingCleanup(
             cleanup = { Files.deleteIfExists(temp.toPath()) },
             onCleanupFailure = { error ->
                 Log.w(Tag, "原子模板临时文件清理失败：${temp.name}", error)
             },
         ) {
-            copyBounded(source, temp, SmartAssistantTemplateValidator.MaxCompressedBytes)
-            val inspection = SmartAssistantTemplateValidator.inspect(temp)
-            require(inspection.sha256 == expectedSha256) { "复制后的 ZIP 校验失败，请重新选择文件" }
+            copyVerifiedTemplate(source, temp, expectedSha256)
             Files.move(
                 temp.toPath(),
                 target.toPath(),
                 StandardCopyOption.ATOMIC_MOVE,
                 StandardCopyOption.REPLACE_EXISTING,
             )
-            inspection
         }
     }
 

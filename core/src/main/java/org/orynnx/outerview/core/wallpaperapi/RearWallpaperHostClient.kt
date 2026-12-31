@@ -12,10 +12,13 @@ data class RearWallpaperHostInfo(val wallpaperId: Int, val resId: String, val na
 class RearWallpaperHostClient {
     @Volatile
     private var remote: IRearWallpaperHostService? = null
+    var canApply = false
+        private set
 
     fun connect(context: Context, timeoutMs: Long = 3000): Boolean {
         val latch = CountDownLatch(1)
         remote = null
+        canApply = false
         var candidate: IRearWallpaperHostService? = null
         val callback = object : IRearWallpaperHostConnection.Stub() {
             override fun onServiceConnected(service: IRearWallpaperHostService?) { candidate = service; latch.countDown() }
@@ -30,7 +33,11 @@ class RearWallpaperHostClient {
         val compatible = capabilities.getInt(RearWallpaperHostContract.Keys.API_VERSION) == RearWallpaperHostContract.API_VERSION &&
             capabilities.getString(RearWallpaperHostContract.Keys.PROVIDER_PACKAGE) == RearWallpaperHostContract.PROVIDER_PACKAGE &&
             !capabilities.getString(RearWallpaperHostContract.Keys.PROVIDER_INSTANCE_ID).isNullOrBlank()
-        if (compatible) remote = service
+        if (compatible) {
+            remote = service
+            canApply = capabilities.getBoolean(RearWallpaperHostContract.Keys.HOOK_READY) &&
+                capabilities.getBoolean(RearWallpaperHostContract.Keys.PANEL_READY)
+        }
         return compatible
     }
 

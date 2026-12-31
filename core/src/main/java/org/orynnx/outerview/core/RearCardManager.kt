@@ -11,6 +11,7 @@ import org.orynnx.outerview.core.internal.FunCardRepository
 import org.orynnx.outerview.core.internal.PendingCardImport
 import org.orynnx.outerview.core.internal.RearCardWorkflow
 import org.orynnx.outerview.core.internal.SmartAssistantTemplateValidator
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
@@ -75,19 +76,21 @@ class RearCardManager private constructor(context: Context) : RearCardManagement
     override suspend fun importAndInstall(token: String, displayName: String?): RearCardActionResult = operationMutex.withLock {
         val pending = takePendingImport(token)
             ?: return@withLock failure("导入会话已失效，请重新选择 ZIP", "IMPORT_TOKEN_EXPIRED")
-        val hashes = FunCardRepository.listSystemTemplates(appContext)
-            .mapNotNull { it.sha256.takeIf(String::isNotBlank) }
-            .toSet()
         try {
-            runCatching {
-                RearCardWorkflow.importAndInstall(
-                    commit = {
-                        val named = pending.copy(suggestedName = displayName ?: pending.suggestedName)
-                        FunCardRepository.commitImport(appContext, named, hashes)
-                    },
-                    install = { FunCardRepository.installCard(appContext, it) },
-                ).toPublic()
-            }.getOrElse { failure(it.message ?: "导入安装失败", "IMPORT_INSTALL_FAILED") }
+            val hashes = FunCardRepository.listSystemTemplates(appContext)
+                .mapNotNull { it.sha256.takeIf(String::isNotBlank) }
+                .toSet()
+            RearCardWorkflow.importAndInstall(
+                commit = {
+                    val named = pending.copy(suggestedName = displayName ?: pending.suggestedName)
+                    FunCardRepository.commitImport(appContext, named, hashes)
+                },
+                install = { FunCardRepository.installCard(appContext, it) },
+            ).toPublic()
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (error: Exception) {
+            failure(error.message ?: "导入安装失败", "IMPORT_INSTALL_FAILED")
         } finally {
             runCatching { discardPendingFile(pending) }
         }

@@ -10,13 +10,18 @@ import android.graphics.Paint
 import android.hardware.display.DisplayManager
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
+import android.system.Os
 import android.view.Display
+import com.highcapable.yukihookapi.hook.log.YLog
 import org.json.JSONArray
 import org.json.JSONObject
+import org.orynnx.outerview.core.ai.AiAppHostContract
+import org.orynnx.outerview.core.ai.AiAppName
 import org.orynnx.outerview.core.ai.AiPackageParser
 import org.orynnx.outerview.core.ai.AiRegistryPolicy
 import org.orynnx.outerview.core.ai.AiRegistryRecord
 import org.orynnx.outerview.core.internal.BoundedDeadlineCopy
+import org.orynnx.outerview.previewIcon
 import java.io.File
 import java.io.FileOutputStream
 import java.lang.reflect.InvocationTargetException
@@ -78,6 +83,19 @@ internal class ThemeAiBridge(private val context: Context, private val hostLoade
                 it.genericParameterTypes.last().typeName.contains("java.lang.Integer")
         }
     }
+    private val repositoryFindMethod by lazy {
+        uniqueMethod(repositoryClass) {
+            it.parameterTypes.contentEquals(arrayOf(String::class.java, continuationClass)) &&
+                it.genericParameterTypes.last().typeName.contains("RearScreenAiAddItemBean")
+        }
+    }
+    private val repositorySaveMethod by lazy {
+        val bean = hostClass(BASE + "bean.RearScreenAiAddItemBean")
+        uniqueMethod(repositoryClass) {
+            it.parameterTypes.contentEquals(arrayOf(bean, continuationClass)) &&
+                it.genericParameterTypes.last().typeName.contains("java.lang.Long")
+        }
+    }
     private val repositoryRestoreRuntimeMethod by lazy {
         uniqueMethod(repositoryClass) {
             it.parameterTypes.contentEquals(arrayOf(continuationClass)) &&
@@ -97,7 +115,7 @@ internal class ThemeAiBridge(private val context: Context, private val hostLoade
     }
     private val nativeWidgetBridgeClass by lazy { hostClass(BASE + "impl.RearScreenAiAppWidgetBridgeImpl") }
     private val nativeWidgetBridge by lazy { singleton(nativeWidgetBridgeClass) }
-    private val restoreMethod by lazy {
+    private val widgetWriteMethod by lazy {
         uniqueMethod(nativeWidgetBridgeClass) {
             it.returnType == Int::class.javaPrimitiveType && it.parameterTypes.contentEquals(arrayOf(
                 hostClass(BASE + "bean.RearScreenAiAddItemBean"), Boolean::class.javaPrimitiveType,
@@ -109,16 +127,44 @@ internal class ThemeAiBridge(private val context: Context, private val hostLoade
         val ids: Set<String> get() = records.mapTo(linkedSetOf()) { it.id }
     }
 
-    fun checkCompatibility() {
-        check(android.os.Process.myUid() / 100000 == 0) { "主题原生智能应用暂不支持第二空间" }
-        applyMethod; removeMethod; listMethod; widgetListMethod; repositoryDeleteMethod
-        paramsConstructor()
-        provider
-        rearDisplayId()
+    fun upgradeLegacyIcons() {
+        val prefs = context.getSharedPreferences("outerview_ai", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("squarePreviewIcons", false)) return
+        for (record in appliedRecords()) {
+            if (!isManaged(record)) continue
+            val dir = runtimeDir(beanString(record, "getProductId"))
+            val icon = File(dir, "app_icon.png")
+            val preview = File(dir, "preview.png")
+            if (!icon.isFile) continue
+
+            val copiedPreview = preview.takeIf { it.isFile && it.length() == icon.length() }
+                ?.readBytes()?.takeIf { icon.matchesImage(it) }
+            val artwork = if (copiedPreview != null) {
+                previewIcon(copiedPreview)
+            } else {
+                // 旧版改名不重绘图标，曾缺少标题的应用仍可能保留“智能”。
+                val label = listOf(beanString(record, "getResName"), "智能应用").firstOrNull {
+                    icon.matchesImage(placeholder(192, 192, it))
+                } ?: continue
+                val savedPreview = preview.takeIf { it.isFile && !it.matchesImage(placeholder(452, 488, label)) }
+                AiPackageParser.installedIcon(File(dir, "rearScreen.mrc"), savedPreview, ::previewIcon) ?: continue
+            }
+
+            val temp = File.createTempFile("icon-", ".png", dir)
+            try {
+                temp.writeBytes(artwork)
+                Os.chmod(temp.path, Os.stat(icon.path).st_mode)
+                Os.rename(temp.path, icon.path)
+            } finally {
+                temp.delete()
+            }
+        }
+        prefs.edit().putBoolean("squarePreviewIcons", true).apply()
     }
 
+    private fun File.matchesImage(bytes: ByteArray) = length() == bytes.size.toLong() && readBytes().contentEquals(bytes)
+
     fun listCards(): Bundle {
-        checkCompatibility()
         val records = appliedRecords()
         // Refresh never launches the rear display. Durable registration is separate from live loading.
         val disk = readDiskRegistry()
@@ -140,13 +186,16 @@ internal class ThemeAiBridge(private val context: Context, private val hostLoade
             val widget = widgetsById[id]?.single()
             val record = recordsById[id]?.single()
             val saved = diskById[id]
-            val path = record?.let { beanString(it, "getResLocalPath") }
-                ?: saved?.fields?.get("mtzPath") ?: widget?.getString(INTERNAL_PATH_KEY).orEmpty()
+            fun field(getter: String, key: String, widgetKey: String = key) =
+                record?.let { beanString(it, getter) }?.takeIf(String::isNotBlank)
+                    ?: saved?.fields?.get(key) ?: widget?.getString(widgetKey)
+            val icon = field("getAppPicPath", "appIconPath")?.takeIf { File(it).isFile }
+                ?: field("getPreviewImagePath", "previewLightPath")
             Bundle().apply {
                 putString("id", id)
-                putString("name", record?.let { beanString(it, "getResName") }
-                    ?.takeIf(String::isNotBlank) ?: saved?.fields?.get("appName") ?: widget?.getString("appName").orEmpty())
-                putString("resourcePath", path)
+                putString("name", field("getResName", "appName").orEmpty())
+                putString("resourcePath", field("getResLocalPath", "mtzPath", INTERNAL_PATH_KEY).orEmpty())
+                putString(AiAppHostContract.Keys.ICON_PATH, icon)
                 putBoolean("managed", record != null && runCatching { isManaged(record) }.getOrDefault(false))
                 putBoolean("registered", saved?.fields?.get("appCardType") == "2")
                 putBoolean("runtimeRegistered", widget?.getInt("appCardType") == 2)
@@ -161,7 +210,6 @@ internal class ThemeAiBridge(private val context: Context, private val hostLoade
     }
 
     fun importCard(packageFd: ParcelFileDescriptor, displayName: String?): Bundle {
-        checkCompatibility()
         val stageRoot = File(context.cacheDir, "outerview_ai_imports")
         check(stageRoot.isDirectory || stageRoot.mkdirs()) { "无法创建导入临时目录" }
         val stage = File(stageRoot, UUID.randomUUID().toString())
@@ -180,7 +228,7 @@ internal class ThemeAiBridge(private val context: Context, private val hostLoade
             val parsed = AiPackageParser.parse(input)
             val name = displayName?.trim()?.takeIf(String::isNotEmpty)
                 ?: parsed.name.trim().takeIf(String::isNotEmpty) ?: "智能应用"
-            require(name.length <= 100 && name.none { it.isISOControl() }) { "应用名称无效" }
+            AiAppName.requireValid(name)
             val id = PREFIX + UUID.randomUUID().toString().replace("-", "")
             val nativeDir = runtimeDir(id)
             require(!nativeDir.exists()) { "资源 ID 已存在，请重试" }
@@ -190,7 +238,8 @@ internal class ThemeAiBridge(private val context: Context, private val hostLoade
             val source = File(stage, "rearScreen.mrc").apply { writeBytes(parsed.mamlZipBytes) }
             File(stage, "app").mkdir()
             File(stage, "preview").mkdir()
-            File(stage, "app/app_icon.png").writeBytes(parsed.appIconBytes ?: placeholder(192, 192, name))
+            val icon = parsed.packagedIconBytes ?: parsed.previewBytes?.let(::previewIcon) ?: placeholder(192, 192, name)
+            File(stage, "app/app_icon.png").writeBytes(icon)
             File(stage, "preview/preview.png").writeBytes(parsed.previewBytes ?: placeholder(452, 488, name))
             val marker = JSONObject().put("providerPackage", OWNER).put("formatVersion", 1).toString()
             val constructor = paramsConstructor()
@@ -235,7 +284,6 @@ internal class ThemeAiBridge(private val context: Context, private val hostLoade
     }
 
     fun removeCard(id: String): Bundle {
-        checkCompatibility()
         validateId(id)
         val before = ensureRegistryReady()
         val matches = before.widgets.filter { it.getString("resId") == id }
@@ -250,9 +298,67 @@ internal class ThemeAiBridge(private val context: Context, private val hostLoade
         return result(true, "已从背屏和系统智能应用管理移除").apply { putString("id", id) }
     }
 
+    /** 只更新原记录和已登记的 widget，不重新应用资源或改变应用顺序。 */
+    fun renameCard(id: String, expectedName: String, name: String, registered: Boolean): Bundle {
+        AiAppName.requireValid(name)
+        fun current() = suspendCall(repositoryFindMethod, repository, id)
+        val original = current() ?: return result(false, "应用记录已变化，请刷新后再试")
+        if (!isManaged(original) || beanString(original, "getResName") != expectedName) {
+            return result(false, "应用来源或名称已变化，请刷新后再试")
+        }
+        val before = if (registered) ensureRegistryReady().records else readDiskRegistry()
+        val widget = before.singleOrNull { it.id == id }
+        if (registered != (widget != null)) return result(false, "背屏登记已变化，请刷新后再试")
+        if (widget != null) {
+            // 主题的更新接口会重建 widget，先确认它能原样保留其余属性。
+            val fields = widget.fields
+            val matches = fields["appCardType"] == "2" &&
+                fields["mtzPath"] == beanString(original, "getResLocalPath") &&
+                fields["appIconPath"] == beanString(original, "getAppPicPath") &&
+                fields["previewLightPath"] == beanString(original, "getPreviewImagePath") &&
+                fields["previewDarkPath"] == fields["previewLightPath"] &&
+                fields["bindApp"] == null && fields["isPreset"] == "false" &&
+                fields["isGame"] == invoke(original.javaClass.getMethod("isGame"), original).toString()
+            if (!matches) return result(false, "背屏登记与主题记录不一致，未修改名称")
+        }
+        val save = repositorySaveMethod
+        val updated = copyAiRecordWithName(original, name)
+        val expected = widget?.copy(fields = widget.fields + ("appName" to name))
+        if (widget != null) updateWidget(updated)
+        return try {
+            if (expected != null) check(awaitSync { widgetMatches(expected) }) { "背屏未同步新名称" }
+            check(current() == original) { "主题记录已变化" }
+            suspendCall(save, repository, updated)
+            check(current() == updated) { "主题未保存新名称" }
+            val mirror = runtimeMirror()
+            val entry = (0 until mirror.length()).asSequence().map { mirror.getJSONObject(it) }
+                .singleOrNull { it.optString("productId") == id }
+            check(entry?.optString("resName") == name) { "主题索引未同步新名称" }
+            result(true, "已修改应用名称")
+        } catch (failure: Exception) {
+            YLog.error("[OuterView-AiApp] rename verification failed", failure)
+            // 其他应用可能同时变化。仅当目标仍是本次写入的版本，且主题未保存时撤销。
+            val restored = widget != null && expected != null && runCatching {
+                if (current() != original || !widgetMatches(expected)) return@runCatching false
+                updateWidget(original)
+                awaitSync { widgetMatches(widget) }
+            }.getOrDefault(false)
+            if (restored) result(false, "主题未保存新名称，已还原背屏名称")
+            else result(false, "名称同步未确认，请刷新并检查系统智能应用").apply { putBoolean("pending", true) }
+        }
+    }
+
+    private fun updateWidget(record: Any) {
+        val status = invoke(widgetWriteMethod, nativeWidgetBridge, record, true)
+        check(status == 0) { "背屏未接受名称更新（错误码 $status）" }
+    }
+
+    private fun widgetMatches(expected: AiRegistryRecord): Boolean =
+        readDiskRegistry().singleOrNull { it.id == expected.id } == expected &&
+            registryRecords(widgetExtras()).singleOrNull { it.id == expected.id } == expected
+
     /** Re-register the existing native record without copying resources or changing its Room row. */
     fun restoreCard(id: String): Bundle {
-        checkCompatibility()
         validateId(id)
         var record = appliedRecords().filter { beanString(it, "getProductId") == id }.singleOrNull()
         if (record == null) {
@@ -285,7 +391,7 @@ internal class ThemeAiBridge(private val context: Context, private val hostLoade
                 putString("id", id); putBoolean("registered", true)
             }
         }
-        val nativeCode = invoke(restoreMethod, nativeWidgetBridge, record, false) as? Number
+        val nativeCode = invoke(widgetWriteMethod, nativeWidgetBridge, record, false) as? Number
         check(nativeCode?.toInt() == 0) { "原生恢复登记失败（错误码 ${nativeCode ?: "未知"}），原记录和资源已保留" }
         // Do not attempt a destructive rollback if unrelated state changed during this operation.
         awaitRegistryTransition(before.records, addedId = id)
@@ -426,7 +532,7 @@ internal class ThemeAiBridge(private val context: Context, private val hostLoade
         else -> error("背屏登记包含无法比较的字段")
     }
 
-    private fun rearDisplayId(): Int {
+    fun rearDisplayId(): Int {
         // The Xiaomi SDK uses SUB_BUILTIN_DISPLAY; display 1 is its documented fallback in this build.
         val id = runCatching {
             Display::class.java.getDeclaredField("SUB_BUILTIN_DISPLAY").apply { isAccessible = true }.getInt(null)
@@ -462,36 +568,32 @@ internal class ThemeAiBridge(private val context: Context, private val hostLoade
         error("背屏服务尚未加载完整的持久化登记，已停止写入；请打开背屏应用列表后重试")
     }
 
-    private fun awaitRegistryTransition(beforeRecords: List<AiRegistryRecord>, addedId: String? = null, removedId: String? = null) {
+    private inline fun awaitSync(ready: () -> Boolean): Boolean {
         repeat(35) {
-            val diskRecords = readDiskRegistry()
-            val nativeRecords = registryRecords(widgetExtras())
-            val diskAfter = readDiskRegistry()
-            if (diskRecords == diskAfter && diskRecords == nativeRecords && runCatching {
-                AiRegistryPolicy.requireTransition(beforeRecords, nativeRecords, addedId, removedId)
-            }.isSuccess) {
-                AiRegistryPolicy.requireReady(diskRecords, nativeRecords)
-                return
-            }
-            Thread.sleep(100)
-        }
-        error("操作后的背屏登记未完整保留既有应用，已停止后续写入；请检查系统应用状态")
-    }
-
-    private fun awaitState(id: String, present: Boolean): Boolean {
-        repeat(35) {
-            val records = appliedRecords()
-            val hasRecord = records.any { beanString(it, "getProductId") == id }
-            val hasWidget = widgetExtras().any { it.getString("resId") == id && it.getInt("appCardType") == 2 }
-            val mirror = runtimeMirror()
-            val mirrorIds = (0 until mirror.length()).map { mirror.optJSONObject(it)?.optString("productId") }
-            val recordIds = records.map { beanString(it, "getProductId") }
-            val hasMirror = id in mirrorIds
-            val mirrorMatchesDatabase = mirrorIds.size == recordIds.size && mirrorIds.toSet() == recordIds.toSet()
-            if (hasRecord == present && hasWidget == present && hasMirror == present && mirrorMatchesDatabase) return true
+            if (ready()) return true
             Thread.sleep(100)
         }
         return false
+    }
+
+    private fun awaitRegistryTransition(beforeRecords: List<AiRegistryRecord>, addedId: String? = null, removedId: String? = null) {
+        val synced = awaitSync {
+            val diskRecords = readDiskRegistry()
+            val nativeRecords = registryRecords(widgetExtras())
+            diskRecords == nativeRecords && diskRecords == readDiskRegistry() && runCatching {
+                AiRegistryPolicy.requireTransition(beforeRecords, nativeRecords, addedId, removedId)
+            }.isSuccess
+        }
+        check(synced) { "操作后的背屏登记未完整保留既有应用，已停止后续写入；请检查系统应用状态" }
+    }
+
+    private fun awaitState(id: String, present: Boolean): Boolean = awaitSync {
+        val recordIds = appliedRecords().map { beanString(it, "getProductId") }
+        val hasWidget = widgetExtras().any { it.getString("resId") == id && it.getInt("appCardType") == 2 }
+        val mirror = runtimeMirror()
+        val mirrorIds = (0 until mirror.length()).map { mirror.optJSONObject(it)?.optString("productId") }
+        (id in recordIds) == present && hasWidget == present &&
+            mirrorIds.size == recordIds.size && mirrorIds.toSet() == recordIds.toSet()
     }
 
     private fun runtimeMirror(): JSONArray {

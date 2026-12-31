@@ -19,7 +19,70 @@ class AiPackageParserTest {
         assertArrayEquals(bytes, parsed.mamlZipBytes)
         assertEquals("智能应用", parsed.name)
         assertNull(parsed.appIconBytes)
+        assertNull(parsed.previewBytes)
         assertTrue(parsed.warnings.any { it.contains("可执行 JavaScript") })
+    }
+
+    @Test fun `unnamed raw app uses the selected document rather than its staging file`() {
+        val raw = archive("manifest.xml" to manifest)
+        val file = save(raw)
+        val parsed = AiPackageParser.parse(file) {
+            AiAppName.fromDocument("Orynnx-StarNap-3D.mrc", "msf:4321")
+        }
+        assertEquals("Orynnx-StarNap-3D", parsed.name)
+        assertArrayEquals(raw, parsed.mamlZipBytes)
+        assertEquals("智能应用", AiPackageParser.parse(file).name)
+    }
+
+    @Test fun `prefer outer title then inner metadata then static widget title without querying provider`() {
+        val widget = """<Widget appName="根应用名" title="根标题" name="id"/>""".toByteArray()
+        val inner = archive(
+            "manifest.xml" to widget,
+            "description.xml" to "<theme><title>内标题</title><appName>内应用名</appName></theme>".toByteArray(),
+        )
+        fun named(bytes: ByteArray) = AiPackageParser.parse(save(bytes)) { error("不应查询文件名") }.name
+        fun wrapped(title: String) = archive(
+            "rearscreen" to inner,
+            "description.xml" to "<MIUI-Theme><title>$title</title></MIUI-Theme>".toByteArray(),
+        )
+        assertEquals("外标题", named(wrapped("外标题")))
+        assertEquals("智能应用", named(wrapped("智能应用")))
+        assertEquals("内应用名", named(wrapped(" ")))
+        assertEquals("根应用名", named(archive("manifest.xml" to widget)))
+        val title = """<Widget appName="@variable" title="根标题"/>""".toByteArray()
+        assertEquals("根标题", named(archive("rearScreen.mrc" to archive("manifest.xml" to title))))
+    }
+
+    @Test fun `widget ids expressions and nested titles are not app names`() {
+        val widget = """<Widget name="main" title="@string/title" appName="#var"><Text title="文字"/></Widget>"""
+        val parsed = AiPackageParser.parse(save(archive("manifest.xml" to widget.toByteArray()))) {
+            AiAppName.fromDocument(null, "primary:Download/节拍器.2.ZIP")
+        }
+        assertEquals("节拍器.2", parsed.name)
+    }
+
+    @Test fun `file name hints strip paths controls and bidi and stay inside the import limit`() {
+        assertEquals("计时器", AiAppName.fromDocument("C:\\tmp\\计\u202E时\n器.zip", "另一个.mrc"))
+        assertEquals("星轨", AiAppName.fromDocument("  .zip", "primary:Download/星轨.mrc"))
+        assertNull(AiAppName.fromDocument(null, "msf:4321"))
+        assertNull(AiAppName.fromDocument(null, "1327"))
+        assertNull(AiAppName.fromDocument(null, "primary:Download/.mrc"))
+        val prefix = "星".repeat(79)
+        assertEquals(prefix, AiAppName.fromDocument("$prefix🌟.zip", null))
+        assertEquals("🌟".repeat(40), AiAppName.fromDocument("🌟".repeat(41) + ".mrc", null))
+    }
+
+    @Test fun `a title is display text even if it contains a slash`() {
+        val raw = archive(
+            "manifest.xml" to manifest,
+            "description.xml" to "<theme><title>时钟/天气</title></theme>".toByteArray(),
+        )
+        assertEquals("时钟/天气", AiPackageParser.parse(save(raw)) { "download" }.name)
+    }
+
+    @Test fun `provider labels keep version numbers without a package extension`() {
+        assertEquals("天气 1.2", AiAppName.fromDocument("天气 1.2", "msf:42"))
+        assertEquals("天气 1.2", AiAppName.fromDocument("天气 1.2.mrc", "msf:42"))
     }
 
     @Test fun `raw MRC preserves its artwork name and exact script payload`() {
@@ -37,6 +100,34 @@ class AiPackageParserTest {
         assertArrayEquals(png, parsed.previewBytes)
         assertArrayEquals(png + 1.toByte(), parsed.appIconBytes)
         assertEquals(1, parsed.warnings.size)
+    }
+
+    @Test fun `missing icon reuses the preferred preview including a dark only fallback`() {
+        val dark = byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10, 0)
+        val light = dark + 1.toByte()
+        val raw = archive(
+            "manifest.xml" to manifest,
+            "preview/preview_dark.png" to dark,
+            "preview/preview_light.png" to light,
+        )
+        val parsed = AiPackageParser.parse(save(raw))
+        assertArrayEquals(light, parsed.previewBytes)
+        assertSame(parsed.previewBytes, parsed.appIconBytes)
+        assertFalse(parsed.warnings.any { "默认图标" in it })
+        val wrapped = AiPackageParser.parse(save(archive("rearscreen" to raw, "preview_dark.png" to dark)))
+        assertArrayEquals(dark, wrapped.previewBytes)
+        assertSame(wrapped.previewBytes, wrapped.appIconBytes)
+    }
+
+    @Test fun `legacy installs recover inner artwork without replacing an outer preview with an inner preview`() {
+        val png = byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10)
+        val saved = save(png + 1.toByte())
+        val inner = save(archive("app_icon.png" to png, "preview.png" to (png + 2.toByte())))
+        assertArrayEquals(png, AiPackageParser.installedIcon(inner, saved) { error("must keep the original icon") })
+        val previewOnly = save(archive("preview/preview_light.png" to png))
+        assertArrayEquals(saved.readBytes(), AiPackageParser.installedIcon(previewOnly, saved))
+        assertArrayEquals(png + 3.toByte(), AiPackageParser.installedIcon(previewOnly, null) { it + 3.toByte() })
+        assertNull(AiPackageParser.installedIcon(save(archive("manifest.xml" to manifest)), null))
     }
 
     @Test fun `inner artwork fills missing outer fields but an outer preview wins`() {

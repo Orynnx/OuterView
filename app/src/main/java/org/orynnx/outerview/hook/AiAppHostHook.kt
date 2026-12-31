@@ -83,6 +83,11 @@ class AiAppHostHook : YukiBaseHooker() {
                 val host = (instance as? Context)?.applicationContext ?: return@after
                 context = host
                 bridge = ThemeAiBridge(host, instance!!.javaClass.classLoader!!)
+                // 和首次握手共用串行队列，避免列表先缓存同一路径下的旧图标。
+                readWorker.execute {
+                    runCatching { hostBridge().upgradeLegacyIcons() }
+                        .onFailure { YLog.error("[$TAG] icon upgrade failed", it) }
+                }
                 registerReceiver(host)
             }
         }
@@ -111,14 +116,13 @@ class AiAppHostHook : YukiBaseHooker() {
         override fun getCapabilities(): Bundle {
             enforceCaller()
             return executeRead {
-                hostBridge().checkCompatibility()
+                hostBridge().rearDisplayId()
                 val stuck = writeStuck.get()
                 response(true, if (stuck) "接口就绪，但上一次写入仍在挂起（建议重启主题壁纸）" else "主题智能应用接口就绪").apply {
                     putBoolean("ready", true)
+                    putBoolean(AiAppHostContract.Keys.CAN_RENAME, true)
                     putBoolean("writePending", writeBusy.get())
                     putBoolean("writeStuck", stuck)
-                    putInt("apiVersion", AiAppHostContract.API_VERSION)
-                    putString("providerPackage", AiAppHostContract.PROVIDER_PACKAGE)
                 }
             }.apply {
                 putInt("apiVersion", AiAppHostContract.API_VERSION)
@@ -140,6 +144,13 @@ class AiAppHostHook : YukiBaseHooker() {
             finally { runCatching { original.close() } }
             return executeWrite(onRejected = { owned.close() }) {
                 owned.use { hostBridge().importCard(it, displayName) }
+            }
+        }
+
+        override fun renameCard(id: String?, expectedName: String?, newName: String?, registered: Boolean): Bundle {
+            enforceCaller()
+            return executeWrite {
+                hostBridge().renameCard(id.orEmpty(), expectedName.orEmpty(), newName.orEmpty().trim(), registered)
             }
         }
 
@@ -168,7 +179,10 @@ class AiAppHostHook : YukiBaseHooker() {
         }
     }
 
-    private fun hostBridge(): ThemeAiBridge = bridge ?: error("主题宿主尚未就绪")
+    private fun hostBridge(): ThemeAiBridge {
+        check(android.os.Process.myUid() / 100000 == 0) { "主题原生智能应用暂不支持第二空间" }
+        return bridge ?: error("主题宿主尚未就绪")
+    }
 
     private fun enforceCaller() {
         val host = context ?: throw SecurityException("theme host not ready")

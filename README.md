@@ -7,10 +7,10 @@
 <p align="center">给小米背屏安装本地智能应用、助手卡片和壁纸的 Xposed 模块。</p>
 
 <p align="center">
-  <a href="https://github.com/Orynnx/OuterView/releases/download/v4.0.0/OuterView-4.0.0.apk"><strong>下载 4.0.0 APK · 5.24 MB</strong></a>
+  <a href="https://github.com/Orynnx/OuterView/releases/download/v4.0.1/OuterView-4.0.1.apk"><strong>下载 4.0.1 APK · 5.27 MB</strong></a>
   &nbsp;·&nbsp; <a href="#安装">安装</a>
   &nbsp;·&nbsp; <a href="#示例包">示例包</a>
-  &nbsp;·&nbsp; <a href="https://github.com/Orynnx/OuterView/releases/tag/v4.0.0">发布说明</a>
+  &nbsp;·&nbsp; <a href="https://github.com/Orynnx/OuterView/releases/tag/v4.0.1">发布说明</a>
   &nbsp;·&nbsp; <a href="README_EN.md">English</a>
 </p>
 
@@ -38,13 +38,13 @@
 
 3. 打开 [OuterView 首页](docs/screenshots/outerview-home.png)，点状态卡检查连接。也可以从「设置 → 妙享背屏 → 应用卡 → OuterView」进入。
 
-从 3.0 升级时，使用助手卡片或壁纸需补选「小米背屏中心」。4.0.0 沿用 3.0.0 的签名证书。启动时自动检查 GitHub 更新，下载和安装由你确认。
+从 3.0 升级时，使用助手卡片或壁纸需补选「小米背屏中心」。4.0.1 沿用 3.0.0 和 4.0.0 的签名证书。启动时自动检查 GitHub 更新，下载和安装由你确认。
 
 ## 导入和管理
 
 在底栏选择对应入口，点「导入」，从系统文件选择器打开资源包。首次安装智能应用或助手卡片时，可以改名，查看 OuterView 从包里识别出的权限与功能，再决定是否安装。
 
-- **应用 · ZIP / MRC** — 在「我的应用卡」里点开预览。如果应用还在 OuterView 里，却从系统列表中消失了，点「恢复显示」。
+- **应用 · ZIP / MRC** — 点 OuterView「我的应用」中的铅笔图标改名，在系统「我的应用卡」里点开预览。如果应用还在 OuterView 里，却从系统列表中消失了，点「恢复显示」。
 - **卡片 · MAML ZIP** — 在 OuterView 里打开「显示到背屏」即可启用。关闭后保留模板，此时可在卡片菜单里改「参数设置」。
 - **壁纸 · MRC / ZIP** — 在 OuterView 里重命名、应用或删除。支持编辑的壁纸可以在小米的预览页调节选项，例如自动眨眼或陀螺仪灵敏度，调好后点「应用」。
 

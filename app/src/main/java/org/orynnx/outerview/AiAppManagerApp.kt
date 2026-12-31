@@ -7,19 +7,21 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import org.orynnx.outerview.core.ai.*
 import top.yukonga.miuix.kmp.basic.*
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -27,11 +29,15 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-internal fun AiAppManagerApp(active: Boolean, resumeTick: Int, onBusy: (Boolean) -> Unit) {
+internal fun AiAppManagerApp(
+    active: Boolean, resumeTick: Int, dashboardRefresh: Int,
+    onBusy: (Boolean) -> Unit, onStatus: (HostStatus) -> Unit,
+) {
     val context = LocalContext.current
     val manager = remember(context.applicationContext) { AiAppManager.create(context.applicationContext) }
     val scope = rememberCoroutineScope()
@@ -43,6 +49,7 @@ internal fun AiAppManagerApp(active: Boolean, resumeTick: Int, onBusy: (Boolean)
     var busy by remember { mutableStateOf<String?>(null) }
     var preview by remember { mutableStateOf<AiImportPreview?>(null) }
     var displayName by remember { mutableStateOf("") }
+    var renameTarget by remember { mutableStateOf<AiCard?>(null) }
     var removeTarget by remember { mutableStateOf<AiCard?>(null) }
     var removeError by remember { mutableStateOf<String?>(null) }
     var restoreTarget by remember { mutableStateOf<AiCard?>(null) }
@@ -59,7 +66,8 @@ internal fun AiAppManagerApp(active: Boolean, resumeTick: Int, onBusy: (Boolean)
         serial.withLock {
             refreshing = true
             try {
-                snapshot = withContext(Dispatchers.IO) { manager.snapshot() }
+                snapshot = manager.snapshot()
+                onStatus(if (snapshot?.connected == true) HostStatus.READY else HostStatus.WAITING)
                 loadError = null
                 // A confirmation must not silently carry stale state across a foreground refresh.
                 removeTarget?.let { selected ->
@@ -75,6 +83,7 @@ internal fun AiAppManagerApp(active: Boolean, resumeTick: Int, onBusy: (Boolean)
                 if (notify) message(actionMessage(snapshot?.message, if (snapshot?.connected == true) "应用列表已刷新" else "暂时无法读取应用列表"))
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
+                onStatus(HostStatus.ERROR)
                 loadError = actionMessage(error.message, "暂时无法读取应用列表，请稍后刷新")
                 if (removeTarget != null && removeError == null) removeError = "暂时无法确认应用状态。请刷新列表后重新选择应用。"
                 if (restoreTarget != null && restoreError == null) restoreError = "暂时无法确认应用状态。请刷新列表后重新选择应用。"
@@ -107,7 +116,7 @@ internal fun AiAppManagerApp(active: Boolean, resumeTick: Int, onBusy: (Boolean)
             busy = "正在检查应用包…"
             scope.launch {
                 try {
-                    val inspected = serial.withLock { withContext(Dispatchers.IO) { manager.inspect(uri) } }
+                    val inspected = manager.inspect(uri)
                     preview = inspected
                     displayName = inspected.name
                 } catch (error: Exception) {
@@ -118,7 +127,7 @@ internal fun AiAppManagerApp(active: Boolean, resumeTick: Int, onBusy: (Boolean)
         }
     }
 
-    LaunchedEffect(resumeTick) {
+    LaunchedEffect(resumeTick, dashboardRefresh) {
         if (resumeTick > 0) refresh()
     }
     SideEffect { onBusy(busy != null) }
@@ -160,7 +169,7 @@ internal fun AiAppManagerApp(active: Boolean, resumeTick: Int, onBusy: (Boolean)
                                 if (refreshing || busy != null) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                                 Text(
                                     text = busy ?: when {
-                                        refreshing && snapshot == null -> "正在连接主题服务…"
+                                        refreshing && !connected -> "正在连接主题服务…"
                                         connected -> "主题服务已连接"
                                         else -> "暂时无法读取应用"
                                     },
@@ -174,13 +183,6 @@ internal fun AiAppManagerApp(active: Boolean, resumeTick: Int, onBusy: (Boolean)
                                 style = MiuixTheme.textStyles.body2,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
-                            if (!connected && !refreshing) {
-                                Text(
-                                    "在 LSPosed 勾选主题壁纸，重启主题壁纸后刷新。",
-                                    style = MiuixTheme.textStyles.body2,
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                )
-                            }
                             Button(
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                                 colors = ButtonDefaults.buttonColorsPrimary(),
@@ -214,6 +216,7 @@ internal fun AiAppManagerApp(active: Boolean, resumeTick: Int, onBusy: (Boolean)
                     items(imported, key = { it.id }) { card ->
                         AiCardRow(
                             card, enabled = available,
+                            onRename = { renameTarget = card },
                             onRestore = { restoreError = null; restoreTarget = card },
                             onRemove = { removeError = null; removeTarget = card },
                         )
@@ -247,7 +250,7 @@ internal fun AiAppManagerApp(active: Boolean, resumeTick: Int, onBusy: (Boolean)
                         busy = "正在导入应用…"
                         scope.launch {
                             try {
-                                val result = serial.withLock { withContext(Dispatchers.IO) { manager.importCard(pending, displayName.trim()) } }
+                                val result = serial.withLock { manager.importCard(pending, displayName) }
                                 if (result.pending) {
                                     preview = null
                                     refresh()
@@ -270,6 +273,74 @@ internal fun AiAppManagerApp(active: Boolean, resumeTick: Int, onBusy: (Boolean)
                         }
                     },
                 )
+            }
+
+            renameTarget?.let { card ->
+                var draft by remember(card) { mutableStateOf(card.name) }
+                var error by remember(card) { mutableStateOf<String?>(null) }
+                val current = connected && snapshot?.cards?.contains(card) == true
+                val name = draft.trim()
+                val canSave = current && available && name.isNotEmpty() && name != card.name &&
+                    name.length <= AiAppName.MAX_LENGTH && name.none(Char::isISOControl)
+                OverlayDialog(
+                    show = true,
+                    title = "重命名应用",
+                    modifier = Modifier.imePadding(),
+                    onDismissRequest = { if (busy == null) renameTarget = null },
+                ) {
+                    val focus = LocalFocusManager.current
+                    fun save() {
+                        if (!canSave || busy != null || renameTarget != card) return
+                        focus.clearFocus()
+                        error = null
+                        busy = "正在保存名称…"
+                        scope.launch {
+                            try {
+                                val result = serial.withLock { manager.rename(card, name) }
+                                refresh()
+                                if (result.pending || result.success) {
+                                    renameTarget = null
+                                    message(if (result.pending) unconfirmedActionMessage("重命名", result.message)
+                                        else actionMessage(result.message, "名称已保存"))
+                                } else error = actionMessage(result.message, "保存失败，请稍后重试")
+                            } catch (failure: Exception) {
+                                if (failure is CancellationException) throw failure
+                                error = actionMessage(failure.message, "未能修改名称，请稍后重试")
+                            } finally { busy = null }
+                        }
+                    }
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        TextField(
+                            value = draft,
+                            onValueChange = { draft = it; error = null },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = "应用名称",
+                            singleLine = true,
+                            enabled = current && busy == null,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { save() }),
+                        )
+                        val hint = when {
+                            !current -> "应用状态已变化，请刷新列表后重试。"
+                            name.length > AiAppName.MAX_LENGTH -> "名称最多 ${AiAppName.MAX_LENGTH} 个字符"
+                            name.any(Char::isISOControl) -> "名称不能包含控制字符"
+                            else -> error
+                        }
+                        if (hint != null) Text(hint, color = MiuixTheme.colorScheme.error, style = MiuixTheme.textStyles.body2)
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            TextButton(
+                                text = "取消", modifier = Modifier.weight(1f), enabled = busy == null,
+                                onClick = { renameTarget = null },
+                            )
+                            TextButton(
+                                text = if (busy == null) "保存" else "正在保存…",
+                                modifier = Modifier.weight(1f), enabled = canSave,
+                                colors = ButtonDefaults.textButtonColorsPrimary(),
+                                onClick = ::save,
+                            )
+                        }
+                    }
+                }
             }
 
             restoreTarget?.let { card ->
@@ -307,9 +378,7 @@ internal fun AiAppManagerApp(active: Boolean, resumeTick: Int, onBusy: (Boolean)
                                     restoreError = null
                                     scope.launch {
                                         try {
-                                            val result = serial.withLock {
-                                                withContext(Dispatchers.IO) { manager.restore(card.id) }
-                                            }
+                                            val result = serial.withLock { manager.restore(card.id) }
                                             if (result.pending) {
                                                 restoreTarget = null
                                                 refresh()
@@ -360,7 +429,7 @@ internal fun AiAppManagerApp(active: Boolean, resumeTick: Int, onBusy: (Boolean)
                                     busy = "正在移除应用…"
                                     scope.launch {
                                         try {
-                                            val result = serial.withLock { withContext(Dispatchers.IO) { manager.remove(card.id) } }
+                                            val result = serial.withLock { manager.remove(card.id) }
                                             if (result.pending) {
                                                 removeTarget = null
                                                 refresh()
@@ -408,12 +477,18 @@ private fun removalSummary(card: AiCard): String {
 }
 
 @Composable
-private fun AiCardRow(card: AiCard, enabled: Boolean, onRestore: () -> Unit, onRemove: () -> Unit) {
+private fun AiCardRow(
+    card: AiCard,
+    enabled: Boolean,
+    onRestore: () -> Unit,
+    onRemove: () -> Unit,
+    onRename: (() -> Unit)? = null,
+) {
     Card(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
         BasicComponent(
             title = card.name,
             summary = if (card.registered) "已在背屏登记" else "未在背屏登记",
-            startAction = { Box(Modifier.padding(end = 14.dp)) { AppInitial(card.name) } },
+            startAction = { Box(Modifier.padding(end = 14.dp)) { AppIcon(card.name, card.iconPath) } },
             endActions = {
                 if (!card.registered) {
                     TextButton(
@@ -425,6 +500,11 @@ private fun AiCardRow(card: AiCard, enabled: Boolean, onRestore: () -> Unit, onR
                         textStyle = MiuixTheme.textStyles.body2,
                         insideMargin = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                     )
+                }
+                if (card.managed && onRename != null) {
+                    IconButton(onClick = onRename, enabled = enabled, modifier = Modifier.size(48.dp)) {
+                        Icon(MiuixIcons.Symbol.Edit.toImageVector(), contentDescription = "重命名${card.name}", modifier = Modifier.size(22.dp))
+                    }
                 }
                 IconButton(onClick = onRemove, enabled = enabled, modifier = Modifier.size(48.dp)) {
                     Icon(MiuixIcons.Symbol.Delete.toImageVector(), contentDescription = "移除${card.name}", modifier = Modifier.size(22.dp))

@@ -15,6 +15,7 @@ class ModuleStateTest {
 
     @Test fun aPartialConnectionNamesTheAffectedFeature() {
         assertEquals("助手卡片初始化中", ready.copy(cards = LOADING).issue)
+        assertEquals("背屏壁纸初始化中", ready.copy(wallpaper = LOADING).issue)
         assertEquals("背屏壁纸未连接", ready.copy(wallpaper = WAITING).issue)
         assertEquals("主题壁纸未连接", ready.copy(apps = WAITING).issue)
     }

@@ -7,10 +7,10 @@
 <p align="center">An Xposed module for installing local smart apps, assistant cards and wallpapers on Xiaomi’s rear display.</p>
 
 <p align="center">
-  <a href="https://github.com/Orynnx/OuterView/releases/download/v4.0.0/OuterView-4.0.0.apk"><strong>Download 4.0.0 APK · 5.24 MB</strong></a>
+  <a href="https://github.com/Orynnx/OuterView/releases/download/v4.0.1/OuterView-4.0.1.apk"><strong>Download 4.0.1 APK · 5.27 MB</strong></a>
   &nbsp;·&nbsp; <a href="#install">Install</a>
   &nbsp;·&nbsp; <a href="#sample-packages">Samples</a>
-  &nbsp;·&nbsp; <a href="https://github.com/Orynnx/OuterView/releases/tag/v4.0.0">Release notes</a>
+  &nbsp;·&nbsp; <a href="https://github.com/Orynnx/OuterView/releases/tag/v4.0.1">Release notes</a>
   &nbsp;·&nbsp; <a href="README.md">中文</a>
 </p>
 
@@ -38,13 +38,13 @@ Choose a local package and confirm the installation. Smart apps appear in Xiaomi
 
 3. Open [OuterView](docs/screenshots/outerview-home.png) and tap the status card to check the connections. You can also launch it from **Settings → Rear display → App cards → OuterView**.
 
-If you’re upgrading from 3.0, add the Rear Screen Center scope for assistant cards and wallpapers. Version 4.0.0 uses the same signing certificate as 3.0.0. OuterView checks GitHub for updates at startup. You decide whether to download and install them.
+If you’re upgrading from 3.0, add the Rear Screen Center scope for assistant cards and wallpapers. Version 4.0.1 uses the same signing certificate as 3.0.0 and 4.0.0. OuterView checks GitHub for updates at startup. You decide whether to download and install them.
 
 ## Import and manage
 
 Choose a tab, tap **Import** and select a local package in the system file picker. When installing a smart app or assistant card for the first time, you can rename it and review the permissions and capabilities detected in the package before confirming.
 
-- **Apps · ZIP / MRC** — Open the app in **My App Cards** to preview it. If it’s still listed in OuterView but has disappeared from the system list, tap **Restore display**.
+- **Apps · ZIP / MRC** — Tap the pencil icon under **My Apps** in OuterView to rename an app. Open it in **My App Cards** to preview it. If it’s still listed in OuterView but has disappeared from the system list, tap **Restore display**.
 - **Cards · MAML ZIP** — Turn on **Show on rear display** in OuterView to enable a card. Turn it off to keep the template and edit its parameters from the card menu.
 - **Wallpapers · MRC / ZIP** — Rename, apply or delete wallpapers in OuterView. For editable wallpapers, adjust options such as blinking and gyroscope sensitivity in Xiaomi’s preview, then tap **Apply**.
 
