@@ -7,10 +7,10 @@
 <p align="center">An Xposed module for installing local smart apps, assistant cards and wallpapers on Xiaomi’s rear display.</p>
 
 <p align="center">
-  <a href="https://github.com/Orynnx/OuterView/releases/download/v4.0.1/OuterView-4.0.1.apk"><strong>Download 4.0.1 APK · 5.27 MB</strong></a>
+  <a href="https://github.com/Orynnx/OuterView/releases/download/v4.0.2/OuterView-4.0.2.apk"><strong>Download 4.0.2 APK · 5.32 MB</strong></a>
   &nbsp;·&nbsp; <a href="#install">Install</a>
   &nbsp;·&nbsp; <a href="#sample-packages">Samples</a>
-  &nbsp;·&nbsp; <a href="https://github.com/Orynnx/OuterView/releases/tag/v4.0.1">Release notes</a>
+  &nbsp;·&nbsp; <a href="https://github.com/Orynnx/OuterView/releases/tag/v4.0.2">Release notes</a>
   &nbsp;·&nbsp; <a href="README.md">中文</a>
 </p>
 
@@ -38,7 +38,7 @@ Choose a local package and confirm the installation. Smart apps appear in Xiaomi
 
 3. Open [OuterView](docs/screenshots/outerview-home.png) and tap the status card to check the connections. You can also launch it from **Settings → Rear display → App cards → OuterView**.
 
-If you’re upgrading from 3.0, add the Rear Screen Center scope for assistant cards and wallpapers. Version 4.0.1 uses the same signing certificate as 3.0.0 and 4.0.0. OuterView checks GitHub for updates at startup. You decide whether to download and install them.
+If you’re upgrading from 3.0, add the Rear Screen Center scope for assistant cards and wallpapers. Version 4.0.2 uses the same signing certificate as 3.0.0 and 4.0.1. OuterView checks GitHub for updates at startup. You decide whether to download and install them.
 
 ## Import and manage
 

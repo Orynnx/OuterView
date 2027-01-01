@@ -36,7 +36,7 @@ import top.yukonga.miuix.kmp.overlay.OverlayDialog
 
 internal enum class Page { HOME, APPS, CARDS, WALLPAPERS }
 
-private enum class Route : NavKey { TABS, ABOUT }
+private enum class Route : NavKey { TABS, ABOUT, UPDATE }
 
 private fun initialPage(action: String?) = when (action) {
     "org.orynnx.outerview.APPS" -> Page.APPS
@@ -59,21 +59,12 @@ internal fun Home(tick: Int, action: String?) {
     val routes = rememberSaveable(saver = routeSaver) { navBackStackOf(Route.TABS) }
     val navigator = remember(routes) { NavController(routes) }
     val updates = remember { AppUpdateCheck() }
-    val notices = remember { SnackbarHostState() }
     fun openAbout() {
         if (routes.last() == Route.TABS) navigator.push(Route.ABOUT)
     }
 
     LaunchedEffect(Unit) {
         updates.check()
-        val release = updates.release ?: return@LaunchedEffect
-        if (routes.last() != Route.TABS) return@LaunchedEffect
-        val action = notices.showSnackbar(
-            message = "发现 OuterView ${release.version}",
-            actionLabel = "查看",
-            duration = SnackbarDuration.Long,
-        )
-        if (action == SnackbarResult.ActionPerformed) openAbout()
     }
     NavDisplay(
         navController = navigator,
@@ -83,9 +74,9 @@ internal fun Home(tick: Int, action: String?) {
         entry<Route>(swipeDismiss = NavSwipeDirection.LeftToRight) { route ->
             when (route) {
                 Route.TABS -> MainTabs(
-                    tick, action, routes.last() == Route.TABS, updates.release?.version, notices, ::openAbout,
+                    tick, action, routes.last() == Route.TABS, updates.release, ::openAbout, { navigator.push(Route.UPDATE) },
                 )
-                Route.ABOUT -> AboutApp(tick, updates)
+                Route.ABOUT, Route.UPDATE -> AboutApp(tick, updates, route == Route.UPDATE) { navigator.push(Route.UPDATE) }
             }
         }
     }
@@ -96,9 +87,9 @@ private fun MainTabs(
     tick: Int,
     action: String?,
     visible: Boolean,
-    latestVersion: String?,
-    notices: SnackbarHostState,
+    release: AppUpdateInfo?,
     openAbout: () -> Unit,
+    openUpdate: () -> Unit,
 ) {
     val pager = rememberPagerState(initialPage = initialPage(action).ordinal) { Page.entries.size }
     val scope = rememberCoroutineScope()
@@ -116,11 +107,29 @@ private fun MainTabs(
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = { SnackbarHost(notices) },
         bottomBar = {
             BottomBarMiuix(Page.entries[pager.targetPage], select, backdrop, visible)
         },
     ) { insets ->
+        var prompt by rememberSaveable { mutableStateOf(true) }
+        if (visible && !busy && prompt && release != null) {
+            OverlayDialog(show = true, title = "发现新版本", onDismissRequest = { prompt = false }) {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Text("OuterView ${release.version}", style = MiuixTheme.textStyles.title2)
+                    if (release.summary.isNotEmpty()) {
+                        Text(release.summary, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 4,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TextButton("稍后", { prompt = false }, modifier = Modifier.weight(1f))
+                        TextButton("查看更新", {
+                            prompt = false
+                            openUpdate()
+                        }, modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
+                    }
+                }
+            }
+        }
         HorizontalPager(
             state = pager,
             // Keep the four tabs alive so their initial reads run together on launch.
@@ -139,7 +148,7 @@ private fun MainTabs(
             when (Page.entries[index]) {
                 Page.HOME -> {
                     if (active) SideEffect { busy = false }
-                    Dashboard(tick, refresh, appsStatus, wallpaperStatus, { refresh++ }, latestVersion, openAbout)
+                    Dashboard(tick, refresh, appsStatus, wallpaperStatus, { refresh++ }, release?.version, openAbout)
                 }
                 Page.APPS -> AiAppManagerApp(active, tick, refresh, onBusy) { appsStatus = it }
                 Page.CARDS -> FunCardManagerApp(active, tick, onBusy)

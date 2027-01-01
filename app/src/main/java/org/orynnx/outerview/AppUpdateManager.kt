@@ -27,6 +27,7 @@ data class AppUpdateInfo(
     val releaseUrl: String,
     val apkUrl: String,
     val notes: String,
+    val notesHtml: String = "",
 )
 
 enum class AppUpdateDownloadStatus {
@@ -105,7 +106,7 @@ object AppUpdateManager {
                 readTimeout = 15_000
                 requestMethod = "GET"
                 instanceFollowRedirects = false
-                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("Accept", "application/vnd.github.full+json")
                 setRequestProperty("User-Agent", "OuterView/$normalizedCurrent")
             }
             try {
@@ -429,7 +430,8 @@ object AppUpdateManager {
             version = version,
             releaseUrl = releaseUrl,
             apkUrl = apkUrl,
-            notes = root.optString("body").trim().take(MaxReleaseNotesChars),
+            notes = root.optString("body_text").ifBlank { root.optString("body") }.trim().take(MaxReleaseNotesChars),
+            notesHtml = root.optString("body_html"),
         )
     }
 

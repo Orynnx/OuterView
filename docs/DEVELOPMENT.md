@@ -98,7 +98,7 @@ Bundle renameCard(String cardId, String expectedName, String newName, boolean re
 
 外部 UI 不能只替换 provider 包名：客户端、签名权限、Hook调用方检查和契约必须成套调整。建议先在仓库内通过 `implementation(project(":core"))` 接入。
 
-本地 AAR 可用 `./gradlew :core:publishReleasePublicationToMavenLocal` 生成，当前坐标为 `org.orynnx.outerview:ai-app-core:4.0.1`。这是本地发布任务，不表示远程仓库存在该版本。
+本地 AAR 可用 `./gradlew :core:publishReleasePublicationToMavenLocal` 生成，当前坐标为 `org.orynnx.outerview:ai-app-core:4.0.2`。这是本地发布任务，不表示远程仓库存在该版本。
 
 ## 调试与验收
 

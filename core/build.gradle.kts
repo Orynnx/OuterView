@@ -51,7 +51,7 @@ afterEvaluate {
             register<MavenPublication>("release") {
                 groupId = "org.orynnx.outerview"
                 artifactId = "ai-app-core"
-                version = "4.0.1"
+                version = "4.0.2"
                 from(components["release"])
             }
         }

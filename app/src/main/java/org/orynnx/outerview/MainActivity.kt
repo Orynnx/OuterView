@@ -20,7 +20,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
@@ -53,7 +52,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-internal fun AboutApp(resumeTick: Int, updates: AppUpdateCheck) {
+internal fun AboutApp(resumeTick: Int, updates: AppUpdateCheck, details: Boolean, openDetails: () -> Unit) {
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -180,6 +179,13 @@ internal fun AboutApp(resumeTick: Int, updates: AppUpdateCheck) {
             updateActionBusy = false
         }
     }
+    if (details && update != null) {
+        ReleaseDetails(update, downloadState, updateActionBusy, updateMessage) {
+            if (downloadState.status == AppUpdateDownloadStatus.SUCCESSFUL) installDownloaded(update.version)
+            else downloadUpdate(update)
+        }
+        return
+    }
     Scaffold(topBar = {
         SmallTopAppBar(
             navigationIconPadding = 8.dp,
@@ -247,37 +253,12 @@ internal fun AboutApp(resumeTick: Int, updates: AppUpdateCheck) {
             }
             update?.let { release ->
                 item {
-                    Card(cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("发现 OuterView ${release.version}", fontWeight = FontWeight.SemiBold)
-                            if (release.notes.isNotBlank()) {
-                                Text(release.notes, maxLines = 4, overflow = TextOverflow.Ellipsis)
-                            }
-                            Button(colors = ButtonDefaults.buttonColorsPrimary(),
-                                onClick = { downloadUpdate(release) },
-                                enabled = !updateActionBusy && !downloadState.inProgress &&
-                                    downloadState.status != AppUpdateDownloadStatus.SUCCESSFUL,
-                            ) {
-                                Text(
-                                    if (updateActionBusy) "正在处理…" else when (downloadState.status) {
-                                        AppUpdateDownloadStatus.PENDING -> "等待下载"
-                                        AppUpdateDownloadStatus.RUNNING -> "正在下载"
-                                        AppUpdateDownloadStatus.PAUSED -> "下载已暂停"
-                                        AppUpdateDownloadStatus.SUCCESSFUL -> "已下载"
-                                        AppUpdateDownloadStatus.FAILED -> "重新下载"
-                                        AppUpdateDownloadStatus.NONE -> "下载更新"
-                                    },
-                                )
-                            }
-                            Button(
-                                onClick = { installDownloaded(release.version) },
-                                enabled = !updateActionBusy &&
-                                    downloadState.status == AppUpdateDownloadStatus.SUCCESSFUL,
-                            ) { Text("验证并安装") }
-                            Button(onClick = { uriHandler.openUri(release.releaseUrl) }) {
-                                Text("查看完整发行说明")
-                            }
-                        }
+                    Card(Modifier.fillMaxWidth()) {
+                        ArrowPreference(
+                            title = "查看更新 · ${release.version}",
+                            summary = release.summary,
+                            onClick = openDetails,
+                        )
                     }
                 }
             }
